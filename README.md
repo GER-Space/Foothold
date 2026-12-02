@@ -30,7 +30,7 @@ git clone https://github.com/taniwha/io_object_mu ../mu/io_object_mu
 python tools/models/landing_pad.py --mu-addon ../mu --render
 ```
 
-- `Foothold_LandingPad_L`: a landing pad for moons, 19 cells (about 80 m across the top), sloped skirt, buried foundation, landing markings, edge markers, snap points (`snap_00`…) at the middle of each outer cell edge, `launchPos` for a launch site.
+- `Foothold_LandingPad_L`: a landing pad for moons, 19 cells (about 80 m across the top), sloped skirt, buried foundation, ground drawn by KK's terrain shader (blend mask: terrain on the skirt, asphalt tarmac on top, yellow paint and a concrete edge as the third and fourth texture), edge markers, snap points (`snap_00`…) at the middle of each outer cell edge, `launchPos` for a launch site.
 
 ## Building
 
