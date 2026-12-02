@@ -24,6 +24,12 @@ namespace Foothold
         /// <summary>The resource colonists eat when no life support mod is installed.</summary>
         public static string foodResource = "Food";
 
+        /// <summary>
+        /// Smallest map decal radius (meters) that still shows on the terrain: terrain work smaller than this is a white
+        /// shape inside a decal of this size (cull black leaves the rest of the decal alone).
+        /// </summary>
+        public static double minDecalRadius = 100d;
+
         /// <summary>The resource off-world launches use up, one unit per ton of dry mass.</summary>
         public static string shipPartsResource = "RocketParts";
 
@@ -45,6 +51,7 @@ namespace Foothold
                 node.TryGetValue("rationFactor", ref rationFactor);
                 node.TryGetValue("foodResource", ref foodResource);
                 node.TryGetValue("shipPartsResource", ref shipPartsResource);
+                node.TryGetValue("minDecalRadius", ref minDecalRadius);
             }
             Log.Normal("Settings: cell edge " + cellEdge + " m, food " + foodResource + ", ship parts " + shipPartsResource);
         }

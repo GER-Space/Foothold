@@ -21,9 +21,12 @@ namespace Foothold
 
 
     /// <summary>
-    /// Levelled ground: a square or a strip, flat at one altitude, made of Kerbal Konstructs map decals with the flat
-    /// height map (KK API.PlaceMapDecal). A strip is a row of overlapping square decals along its heading, so each
-    /// seam lies inside the next decal's flat part. Saved with its decals' names, so it can be removed again.
+    /// Levelled ground: a square or a strip, flat at one altitude. Made of one large Kerbal Konstructs map decal with
+    /// cull black and one of Foothold's height maps (Foothold_Rect_<L>x<W>, black with a white rectangle): only the
+    /// white rectangle is levelled. Small decals don't show on the terrain, so the decal is at least
+    /// FootholdSettings.minDecalRadius big and the shape is a smaller rectangle inside it. Of the maps that exist,
+    /// the one that gets the width closest is used (the length fits exactly). Saved with its decal's name, so it can
+    /// be removed.
     /// </summary>
     public class TerrainWork
     {
@@ -41,6 +44,13 @@ namespace Foothold
         /// <summary>The height the ground is levelled to, above sea level</summary>
         public double altitude;
         public List<string> decalNames = new List<string>();
+        /// <summary>The height map and decal radius used (when it was levelled)</summary>
+        public string mapName;
+        public double decalRadius;
+
+        /// <summary>The rectangles of the maps in GameData/Foothold/MapDecals (tools/make_decal_maps.py): length, width in percent</summary>
+        private static readonly int[] mapLengths = { 10, 20, 30, 50, 75, 100 };
+        private static readonly int[] mapWidths = { 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 75, 100 };
 
 
         /// <summary>
@@ -72,8 +82,8 @@ namespace Foothold
                 latitude = latitude,
                 longitude = longitude,
                 heading = heading,
-                length = length,
-                width = width,
+                length = Math.Max(1d, length),
+                width = Math.Max(1d, width),
                 altitude = altitude ?? TerrainHeight(body, latitude, longitude)
             };
         }
@@ -96,15 +106,16 @@ namespace Foothold
                 return false;
             }
 
-            double radius = width / 2d;
-            foreach (KeyValuePair<double, double> center in DecalCenters(body))
+            if (!ChooseMap(out mapName, out decalRadius))
             {
-                string name = KerbalKonstructs.API.PlaceMapDecal(bodyName, center.Key, center.Value, radius,
-                    KerbalKonstructs.API.FlatHeightMap, null, altitude, 0d, heading, groupName, true, "Foothold_" + id);
-                if (name != null)
-                {
-                    decalNames.Add(name);
-                }
+                Log.UserWarning("Terrain work " + id + ": no height map fits " + length + " × " + width + " m");
+                return false;
+            }
+            string name = KerbalKonstructs.API.PlaceMapDecal(bodyName, latitude, longitude, decalRadius, mapName, null, altitude, 0d,
+                heading, groupName, true, "Foothold_" + id, true);
+            if (name != null)
+            {
+                decalNames.Add(name);
             }
             if (decalNames.Count == 0)
             {
@@ -131,27 +142,39 @@ namespace Foothold
 
 
         /// <summary>
-        /// Centers (latitude, longitude) of the square decals: one for an area; for a strip a row along the heading,
-        /// half a width apart, from one end to the other
+        /// The map and decal radius for this work: the map's rectangle length fits the work's length exactly (that sets
+        /// the decal size), the decal is at least minDecalRadius, and of those the map that gets the width closest wins.
+        /// The decal covers a square of twice its radius.
         /// </summary>
-        private IEnumerable<KeyValuePair<double, double>> DecalCenters(CelestialBody body)
+        private bool ChooseMap(out string map, out double radius)
         {
-            double spacing = width / 2d;
-            double run = Math.Max(0d, length - width);
-            int count = (run <= 0d) ? 1 : (int)Math.Ceiling(run / spacing) + 1;
-            double step = (count > 1) ? run / (count - 1) : 0d;
-            double headingRad = heading * Math.PI / 180d;
-            double latRad = latitude * Math.PI / 180d;
-
-            for (int i = 0; i < count; i++)
+            map = null;
+            radius = 0d;
+            double bestError = double.MaxValue;
+            double minSide = 2d * FootholdSettings.minDecalRadius;
+            foreach (int l in mapLengths)
             {
-                double along = -run / 2d + i * step;
-                double north = along * Math.Cos(headingRad);
-                double east = along * Math.Sin(headingRad);
-                double lat = latitude + north / body.Radius * 180d / Math.PI;
-                double lon = longitude + east / (body.Radius * Math.Max(0.01d, Math.Cos(latRad))) * 180d / Math.PI;
-                yield return new KeyValuePair<double, double>(lat, lon);
+                double side = length * 100d / l;
+                if (side < minSide)
+                {
+                    continue;
+                }
+                foreach (int w in mapWidths)
+                {
+                    if (w > l)
+                    {
+                        continue;
+                    }
+                    double error = Math.Abs(side * w / 100d - width) / width;
+                    if (error < bestError)
+                    {
+                        bestError = error;
+                        map = "Foothold_Rect_" + l + "x" + w;
+                        radius = side / 2d;
+                    }
+                }
             }
+            return map != null;
         }
 
 
@@ -179,6 +202,11 @@ namespace Foothold
             node.AddValue("length", length.ToString("R", inv));
             node.AddValue("width", width.ToString("R", inv));
             node.AddValue("altitude", altitude.ToString("R", inv));
+            if (!string.IsNullOrEmpty(mapName))
+            {
+                node.AddValue("map", mapName);
+                node.AddValue("decalRadius", decalRadius.ToString("R", inv));
+            }
             foreach (string name in decalNames)
             {
                 node.AddValue("decal", name);
@@ -205,6 +233,8 @@ namespace Foothold
             node.TryGetValue("length", ref work.length);
             node.TryGetValue("width", ref work.width);
             node.TryGetValue("altitude", ref work.altitude);
+            work.mapName = node.GetValue("map");
+            node.TryGetValue("decalRadius", ref work.decalRadius);
             work.decalNames.AddRange(node.GetValues("decal"));
             return work;
         }
