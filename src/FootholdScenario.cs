@@ -181,7 +181,7 @@ namespace Foothold
 
         private void OnStaticPlaced(StaticInstance instance)
         {
-            BuildingDefinition definition = BuildingDatabase.GetByModel(instance.ModelName);
+            BuildingDefinition definition = BuildingDatabase.GetByModel(instance.model?.name);
             if (definition == null || instance.CelestialBody == null)
             {
                 return;

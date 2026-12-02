@@ -7,7 +7,7 @@ A KSP 1.12 mod about founding colonies on other worlds: bases built from [Kerbal
 ## Requirements
 
 - KSP 1.12.x
-- Kerbal Konstructs, `Dev` branch or newer (uses `API.OnStaticPlaced`, `API.OnStaticRemoved`, `StaticInstance.ModelName`)
+- Kerbal Konstructs, `Dev` branch or newer (uses `API.OnStaticPlaced`, `API.OnStaticRemoved`, the public `StaticInstance.model`)
 - Community Resource Pack (the resources of the example buildings)
 
 ## How it works
