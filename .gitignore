@@ -7,3 +7,4 @@ GameData/Foothold/PluginData/
 GameData/Foothold/Plugins/*.dll
 tools/models/renders/
 *.blend1
+__pycache__/

@@ -22,15 +22,19 @@ A KSP 1.12 mod about founding colonies on other worlds: bases built from [Kerbal
 
 ## Models
 
-The models are made with code: Python scripts that build them in Blender (as the `bpy` module, headless) and export them with taniwha's [io_object_mu](https://github.com/taniwha/io_object_mu), so every size and snap point follows the grid exactly. Each script writes the `.mu`, its textures and the KK `STATIC` config into `GameData/Foothold/Statics/`, and a `.blend` next to itself for working on it by hand.
+The models are made with code: Python scripts that build them in Blender (as the `bpy` module, headless) and export them with taniwha's [io_object_mu](https://github.com/taniwha/io_object_mu), so every size and snap point follows the grid exactly. Shared code is in `tools/models/foothold_static.py`. Each script writes the `.mu`, its textures and the KK `STATIC` config into `GameData/Foothold/Statics/`, and a `.blend` into `tools/models/blend/` for working on it by hand.
 
 ```bash
 pip install bpy                       # Blender as a Python module (5.x)
 git clone https://github.com/taniwha/io_object_mu ../mu/io_object_mu
-python tools/models/landing_pad.py --mu-addon ../mu --render
+python tools/models/platforms.py --mu-addon ../mu --render
 ```
 
-- `Foothold_LandingPad_L`: a landing pad for moons, 19 cells (about 80 m across the top), sloped skirt, buried foundation, ground drawn by KK's terrain shader (blend mask: terrain on the skirt, asphalt tarmac on top, yellow paint and a concrete edge as the third and fourth texture), edge markers, snap points (`snap_00`…) at the middle of each outer cell edge, `launchPos` for a launch site.
+Every static has the same ground: one mesh (`ground`) for the top, a sloped skirt and a buried foundation for uneven terrain, drawn by KK's terrain shader (`KKTerrain` module). Its blend mask chooses the layers: black is the planet's own terrain (skirt, foundation, the ground beside a road), red the tarmac (KSC asphalt), green the third texture (yellow paint) and blue the fourth (concrete). All tops are 0.6 m above the origin, so pieces next to each other meet flush. Snap points (`snap_00`…) sit at the middle of each outer cell edge.
+
+- `platforms.py`: `Foothold_Platform_S`, `_M`, `_L`, `_XL` (1, 7, 19, 37 cells): asphalt top with a concrete edge.
+- `roads.py`: `Foothold_Road_S`, one cell. The road shape is the blend mask: straight by default; bend, sharp bend, dead end, Y, branches left and right, crossing and plaza are KK texture presets (`Foothold_Road_Masks.cfg`), chosen per instance in KK's grass editor. Turn the static in 60° steps to point it.
+- `landing_pad.py`: `Foothold_LandingPad_L`, a 19-cell landing pad for moons with yellow markings, glowing edge markers and `launchPos` for a launch site.
 
 ## Building
 

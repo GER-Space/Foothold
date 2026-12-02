@@ -1,0 +1,501 @@
+"""
+Shared code of the Foothold model scripts: Kerbal Konstructs statics on the Foothold hex grid, made headless with
+Blender as a Python module (bpy) and taniwha's io_object_mu.
+
+A Foothold static has
+  - "ground": one mesh for the top (the hex cells of its footprint), a sloped skirt that runs into the ground and a
+    buried foundation for uneven terrain. It is drawn by KK's terrain shader (KKTerrain module, KK/Terrain), and
+    its blend mask (UV2) chooses the layers, each drawn over the one before:
+        black  the planet's own terrain
+        red    tarmac (mesh UV1 with the tarmac tiling), KSC asphalt
+        green  third texture (planet frame, tiling per meter), yellow paint
+        blue   fourth texture (planet frame, tiling per meter), concrete
+    UV1 and UV2 are the same projection from above, 0..1 over the whole static with its skirt.
+  - a mesh collider (top and skirt)
+  - snap_NN transforms at the middle of each outer cell edge, facing outwards, for Foothold's connections
+  - whatever the script adds on top (edge markers, launchPos, ...)
+
+Usage in a model script:
+    import foothold_static as fs
+    s = fs.Static("Foothold_Platform_M", radius=1, folder="Platforms")
+    s.build_ground(); s.build_collider(); s.add_snap_points()
+    r, g, b = ...  (numpy arrays from s.mask_grid(), s.edge_distance(), fs.cover(), fs.band())
+    s.save_mask(r, g, b)
+    s.finish(title=..., description=...)
+"""
+import argparse
+import math
+import os
+import sys
+
+import bpy
+import bmesh
+import numpy as np
+from mathutils import Matrix, Vector
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.normpath(os.path.join(HERE, "..", ".."))
+STATICS = os.path.join(REPO, "GameData", "Foothold", "Statics")
+TEXTURES = os.path.join(REPO, "GameData", "Foothold", "Textures")
+TEXTURES_URL = "Foothold/Textures"   # GameDatabase path of TEXTURES
+RENDERS = os.path.join(HERE, "renders")
+
+CELL_EDGE = 10.0          # Foothold grid: edge length of a hex cell (m)
+TOP = 0.6                 # top of every static above its origin (m): platforms and roads meet flush
+SKIRT_OUT = 6.0           # the skirt runs this far outwards ...
+SKIRT_DOWN = 3.6          # ... and this far down (about 31 degrees)
+FOUNDATION = 8.0          # then straight down into the ground, for uneven terrain
+MASK_RESOLUTION = 0.125   # blend mask: at most this many meters per pixel (512 to 2048 px; KSP keeps them uncompressed)
+ASPHALT_TILE = 8.0        # the tarmac (asphalt) texture repeats every 8 m
+CONCRETE_TILE = 20.0      # the concrete texture repeats every 20 m
+PAINT_COLOR = (0.95, 0.75, 0.1)
+
+# stand-in colours of the mask layers for the previews (KSP draws them with KK/Terrain)
+PREVIEW_GROUND = (0.25, 0.25, 0.26)
+PREVIEW_ASPHALT = (0.16, 0.16, 0.17)
+PREVIEW_CONCRETE = (0.45, 0.44, 0.42)
+
+
+# ---------------------------------------------------------------- command line and the mu exporter
+
+def parse_args():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--mu-addon", required=True, help="folder that contains io_object_mu")
+    parser.add_argument("--render", action="store_true", help="render preview images")
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])
+    sys.path.insert(0, args.mu_addon)
+    import io_object_mu
+    io_object_mu.register()
+    return args
+
+
+# ---------------------------------------------------------------- hex grid (same as Foothold's HexCoord)
+
+def disk(radius):
+    for dq in range(-radius, radius + 1):
+        for dr in range(max(-radius, -dq - radius), min(radius, -dq + radius) + 1):
+            yield (dq, dr)
+
+
+def cell_center(q, r):
+    # flat-top hexagons; Blender x = KK x (right), Blender y = KK z (forward)
+    return Vector((CELL_EDGE * 1.5 * q, CELL_EDGE * math.sqrt(3) * (r + q / 2.0), 0.0))
+
+
+def hex_corners(center):
+    return [center + Vector((CELL_EDGE * math.cos(math.radians(60 * i)), CELL_EDGE * math.sin(math.radians(60 * i)), 0.0))
+            for i in range(6)]
+
+
+def _key(v):
+    return (round(v.x, 3), round(v.y, 3))
+
+
+def footprint_loop(radius):
+    """The outer edge of the footprint as one counter-clockwise loop of corners"""
+    edge_count = {}
+    edges = []
+    for q, r in disk(radius):
+        corners = hex_corners(cell_center(q, r))
+        for i in range(6):
+            a, b = corners[i], corners[(i + 1) % 6]
+            k = tuple(sorted((_key(a), _key(b))))
+            edge_count[k] = edge_count.get(k, 0) + 1
+            edges.append((a, b, k))
+    boundary = [(a, b) for a, b, k in edges if edge_count[k] == 1]
+    by_start = {_key(a): (a, b) for a, b in boundary}
+    loop = [boundary[0][0]]
+    current = boundary[0]
+    while True:
+        nxt = by_start[_key(current[1])]
+        if _key(nxt[0]) == _key(loop[0]):
+            break
+        loop.append(nxt[0])
+        current = nxt
+    return loop
+
+
+def outward(a, b):
+    d = (b - a).normalized()
+    return Vector((d.y, -d.x, 0.0))   # the loop runs counter-clockwise: the right-hand side is outside
+
+
+def mitred_offsets(loop):
+    offsets = []
+    n = len(loop)
+    for i in range(n):
+        prev_n = outward(loop[i - 1], loop[i])
+        next_n = outward(loop[i], loop[(i + 1) % n])
+        m = (prev_n + next_n).normalized()
+        offsets.append(m / max(0.3, m.dot(next_n)))
+    return offsets
+
+
+# ---------------------------------------------------------------- blend mask drawing
+
+def cover(d, px):
+    """1 where d > 0, with a one pixel soft edge"""
+    return np.clip(0.5 + d / px, 0, 1)
+
+
+def band(d, a, b, px):
+    """1 where a < d < b"""
+    return cover(d - a, px) * cover(b - d, px)
+
+
+def segment_distance(X, Y, a, b):
+    ax, ay = a
+    bx, by = b
+    ex, ey = bx - ax, by - ay
+    t = np.clip(((X - ax) * ex + (Y - ay) * ey) / (ex * ex + ey * ey), 0, 1)
+    return np.hypot(X - ax - t * ex, Y - ay - t * ey)
+
+
+def polygon_signed_distance(X, Y, points):
+    """Distance to the polygon's edges, positive inside"""
+    dist = np.full(X.shape, np.inf)
+    inside = np.zeros(X.shape, dtype=bool)
+    for i in range(len(points)):
+        ax, ay = points[i]
+        bx, by = points[(i + 1) % len(points)]
+        dist = np.minimum(dist, segment_distance(X, Y, (ax, ay), (bx, by)))
+        inside ^= ((ay > Y) != (by > Y)) & (X < (bx - ax) * (Y - ay) / (by - ay + 1e-12) + ax)
+    return np.where(inside, dist, -dist)
+
+
+# ---------------------------------------------------------------- the static
+
+def _link(obj, parent=None):
+    bpy.context.scene.collection.objects.link(obj)
+    if parent:
+        obj.parent = parent
+    return obj
+
+
+def _mesh_object(name, bm, parent):
+    mesh = bpy.data.meshes.new(name)
+    bm.to_mesh(mesh)
+    bm.free()
+    return _link(bpy.data.objects.new(name, mesh), parent)
+
+
+def _save_image(name, folder, rgb):
+    """rgb: H x W x 3 floats, row 0 at the bottom (v = 0)"""
+    h, w = rgb.shape[:2]
+    img = bpy.data.images.new(name, w, h, alpha=False)
+    img.pixels.foreach_set(np.concatenate([rgb, np.ones((h, w, 1))], axis=-1).astype(np.float32).ravel())
+    os.makedirs(folder, exist_ok=True)
+    img.filepath_raw = os.path.join(folder, name + ".png")
+    img.file_format = 'PNG'
+    img.save()
+    return img
+
+
+def shared_textures():
+    """The textures of the terrain shader layers in GameData/Foothold/Textures: Foothold_Concrete (fourth texture) and
+    Foothold_White (third texture, coloured by its texture colour: the paint)"""
+    rng = np.random.default_rng(7)
+    size = 256
+    noise = rng.random((size, size))
+    yy, xx = np.mgrid[0:size, 0:size]
+    v = 0.42 + 0.08 * noise + 0.04 * noise[(yy * 7) % size, (xx * 3) % size]
+    joints = (xx % (size // 4) < 2) | (yy % (size // 4) < 2)    # panel joints every 5 m (4 per 20 m tile)
+    v = np.where(joints, v * 0.7, v)
+    _save_image("Foothold_Concrete", TEXTURES, np.stack([v, v * 0.98, v * 0.95], axis=-1))
+    _save_image("Foothold_White", TEXTURES, np.ones((8, 8, 3)))
+
+
+class Static:
+    def __init__(self, name, radius, folder):
+        self.name = name
+        self.radius = radius
+        self.out = os.path.join(STATICS, folder)
+        os.makedirs(self.out, exist_ok=True)
+
+        self.cells = list(disk(radius))
+        self.loop = footprint_loop(radius)
+        self.offsets = mitred_offsets(self.loop)
+        n = len(self.loop)
+        self.half = max(max(abs(v.x), abs(v.y)) for v in self.loop) + SKIRT_OUT + 0.5   # half side of the mask square
+        size = 2 * self.half / MASK_RESOLUTION
+        self.mask_size = 1 << min(11, max(9, math.ceil(math.log2(size))))
+        self.px = 2 * self.half / self.mask_size
+        self.module_extra = ""
+        self.cfg_extra = ""
+        self.preview = None
+
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        self.scene = bpy.context.scene
+        self.root = _link(bpy.data.objects.new(name, None))
+        # a white texture next to the .mu: KSP finds the textures of a model's materials in its folder
+        self.white = _save_image("Foothold_White", self.out, np.ones((8, 8, 3)))
+        print("%s: %d cells, %d outer edges, mask %d px (%.1f cm/px)" % (name, len(self.cells), n, self.mask_size, self.px * 100))
+
+    # --- meshes
+
+    def build_ground(self):
+        bm = bmesh.new()
+        for q, r in self.cells:
+            bm.faces.new([bm.verts.new(c + Vector((0, 0, TOP))) for c in hex_corners(cell_center(q, r))])
+        n = len(self.loop)
+        top = [bm.verts.new(v + Vector((0, 0, TOP))) for v in self.loop]
+        foot = [bm.verts.new(v + self.offsets[i] * SKIRT_OUT + Vector((0, 0, TOP - SKIRT_DOWN))) for i, v in enumerate(self.loop)]
+        base = [bm.verts.new(v + self.offsets[i] * SKIRT_OUT + Vector((0, 0, TOP - SKIRT_DOWN - FOUNDATION))) for i, v in enumerate(self.loop)]
+        for i in range(n):
+            j = (i + 1) % n
+            bm.faces.new((top[i], foot[i], foot[j], top[j]))
+            bm.faces.new((foot[i], base[i], base[j], foot[j]))
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.01)
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        uv1 = bm.loops.layers.uv.new("tarmac")
+        uv2 = bm.loops.layers.uv.new("blendmask")
+        for face in bm.faces:
+            for loop_ in face.loops:
+                co = loop_.vert.co
+                p = (co.x / (2 * self.half) + 0.5, co.y / (2 * self.half) + 0.5)
+                loop_[uv1].uv = p
+                loop_[uv2].uv = p
+        bmesh.ops.triangulate(bm, faces=bm.faces)    # KSP wants triangles (the exporter skips tangents for N-gons)
+        self.ground = _mesh_object("ground", bm, self.root)
+        for poly in self.ground.data.polygons:
+            poly.use_smooth = False
+        return self.ground
+
+    def build_collider(self):
+        bm = bmesh.new()
+        for q, r in self.cells:
+            bm.faces.new([bm.verts.new(c + Vector((0, 0, TOP))) for c in hex_corners(cell_center(q, r))])
+        n = len(self.loop)
+        top = [bm.verts.new(v + Vector((0, 0, TOP))) for v in self.loop]
+        foot = [bm.verts.new(v + self.offsets[i] * SKIRT_OUT + Vector((0, 0, TOP - SKIRT_DOWN))) for i, v in enumerate(self.loop)]
+        for i in range(n):
+            j = (i + 1) % n
+            bm.faces.new((top[i], foot[i], foot[j], top[j]))
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.01)
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        bmesh.ops.triangulate(bm, faces=bm.faces)
+        collider = _mesh_object("collider", bm, self.root)
+        collider.muproperties.collider = 'MU_COL_MESH'
+        collider.muproperties.isConvex = False
+        collider.hide_render = True
+        return collider
+
+    def add_snap_points(self):
+        n = len(self.loop)
+        for i in range(n):
+            j = (i + 1) % n
+            snap = _link(bpy.data.objects.new("snap_%02d" % i, None), self.root)
+            snap.location = (self.loop[i] + self.loop[j]) / 2 + Vector((0, 0, TOP))
+            o = outward(self.loop[i], self.loop[j])
+            snap.rotation_euler = (0, 0, math.atan2(o.y, o.x))
+
+    def add_edge_markers(self, color=(1.0, 0.45, 0.1, 1)):
+        """small glowing blocks at the outer corners"""
+        bm = bmesh.new()
+        for i, v in enumerate(self.loop):
+            p = v - self.offsets[i] * 0.8 + Vector((0, 0, TOP + 0.3))
+            bmesh.ops.create_cube(bm, size=0.6, matrix=Matrix.Translation(p))
+        uv = bm.loops.layers.uv.verify()
+        for f in bm.faces:
+            for l in f.loops:
+                l[uv].uv = (0.5, 0.5)
+        bmesh.ops.triangulate(bm, faces=bm.faces)
+        markers = _mesh_object("edge_markers", bm, self.root)
+        markers.data.materials.append(self.material("lights", "KSP/Unlit", color))
+        return markers
+
+    def add_transform(self, name, location):
+        t = _link(bpy.data.objects.new(name, None), self.root)
+        t.location = location
+        return t
+
+    # --- the blend mask
+
+    def mask_grid(self):
+        """X, Y of the mask pixels in meters (Blender x, y), row 0 at the bottom"""
+        coords = (np.arange(self.mask_size) + 0.5) * self.px - self.half
+        return np.meshgrid(coords, coords)
+
+    def edge_distance(self, X, Y):
+        """signed distance to the outer edge of the top, positive on the top"""
+        return polygon_signed_distance(X, Y, [(v.x, v.y) for v in self.loop])
+
+    def mask_image(self, name, red, green, blue):
+        """Writes a blend mask png next to the model and returns its GameDatabase path"""
+        _save_image(name, self.out, np.stack([red, green, blue], axis=-1))
+        return self.url(name)
+
+    def save_mask(self, red, green, blue):
+        """The model's default blend mask (also used for the previews)"""
+        self.mask_url = self.mask_image(self.name + "_Mask", red, green, blue)
+        self.preview = preview_colors(red, green, blue)
+
+    def url(self, name):
+        return os.path.relpath(os.path.join(self.out, name), os.path.join(REPO, "GameData")).replace(os.sep, "/")
+
+    # --- materials
+
+    def material(self, name, shader, color, image=None):
+        mat = bpy.data.materials.new(name)
+        props = mat.mumatprop                # what KSP gets (io_object_mu's material properties)
+        props.shaderName = shader
+        tex = props.texture.properties.add()
+        tex.name = "_MainTex"
+        tex.tex = self.white.name
+        col = props.color.properties.add()
+        col.name = "_Color"
+        col.value = color
+        mat.use_nodes = True                 # what the preview renders show
+        nodes = mat.node_tree.nodes
+        bsdf = nodes.get("Principled BSDF")
+        teximg = nodes.new("ShaderNodeTexImage")
+        teximg.image = image or self.white
+        mix = nodes.new("ShaderNodeMix")
+        mix.data_type = 'RGBA'
+        mix.blend_type = 'MULTIPLY'
+        mix.inputs["Factor"].default_value = 1.0
+        mix.inputs["B"].default_value = color
+        mat.node_tree.links.new(teximg.outputs["Color"], mix.inputs["A"])
+        mat.node_tree.links.new(mix.outputs["Result"], bsdf.inputs["Base Color"])
+        bsdf.inputs["Roughness"].default_value = 0.9
+        if shader == "KSP/Unlit":
+            bsdf.inputs["Emission Color"].default_value = color
+            bsdf.inputs["Emission Strength"].default_value = 3.0
+        return mat
+
+    def ground_material(self):
+        h, w = self.preview.shape[:2]
+        img = bpy.data.images.new(self.name + "_preview", w, h, alpha=False)
+        img.pixels.foreach_set(np.concatenate([self.preview, np.ones((h, w, 1))], axis=-1).astype(np.float32).ravel())
+        img.pack()
+        self.ground.data.materials.append(self.material("ground", "KSP/Diffuse", (1, 1, 1, 1), img))
+
+    # --- export
+
+    def terrain_module(self):
+        return """
+	// the ground: KK's terrain shader with the blend mask (black terrain, red tarmac, green paint, blue concrete)
+	MODULE
+	{
+		name = KKTerrain
+		namespace = KerbalKonstructs
+		GrassMeshName = ground
+		ConvertedFromGrasColor = True
+		DefaultBlendMaskTexture = %(mask)s
+		DefaultTarmacTexture = BUILTIN:/ksc_exterior_terrain_asphalt
+		DefaultTarmacTiling = %(tarmac).2f, %(tarmac).2f
+		DefaultTarmacTileRandom = True
+		DefaultTarmacColor = 1,1,1,1
+		DefaultThirdTexture = %(tex)s/Foothold_White
+		DefaultThirdTextureColor = %(paint)s,1
+		DefaultThirdTextureTiling = 1
+		DefaultFourthTexture = %(tex)s/Foothold_Concrete
+		DefaultFourthTextureColor = 1,1,1,1
+		DefaultFourthTextureTiling = %(concrete).3f%(extra)s
+	}
+""" % {"mask": self.mask_url, "tarmac": 2 * self.half / ASPHALT_TILE, "tex": TEXTURES_URL,
+       "paint": ",".join("%g" % c for c in PAINT_COLOR), "concrete": 1.0 / CONCRETE_TILE, "extra": self.module_extra}
+
+    def finish(self, title, description, launch_site=False):
+        from io_object_mu.export_mu import export_object
+        self.ground_material()
+        mu = export_object(self.root, os.path.join(self.out, self.name + ".mu"))
+        for message in mu.messages:
+            print("mu:", message)
+
+        across = round(2 * (max(v.length for v in self.loop) + SKIRT_OUT))
+        if launch_site:
+            size = round(2 * CELL_EDGE * math.sqrt(3) * self.radius)   # the inner circle of the footprint's cells
+            site = """	DefaultLaunchPadTransform = launchPos
+	DefaultLaunchSiteLength = %d
+	DefaultLaunchSiteWidth = %d
+	DefaultLaunchSiteHeight = 0
+	DefaultLaunchSiteMaxMass = 0
+	DefaultLaunchSiteMaxParts = 0
+""" % (size, size)
+        else:
+            site = ""
+        with open(os.path.join(self.out, self.name + ".cfg"), "w", newline="\n") as cfg:
+            cfg.write("""// Generated by tools/models (%(script)s)
+STATIC
+{
+	name = %(name)s
+	mesh = %(name)s.mu
+	module = Part
+	static = true
+	author = Foothold
+	manufacturer = Foothold
+	title = %(title)s
+	category = Foothold
+	description = %(description)s (%(cells)d cells of the Foothold grid, about %(across)d m across with the skirt.)
+%(site)s	keepConvex = False
+	isSquad = False
+	isHidden = False
+	DefaultFacilityType = None
+%(module)s%(extra)s}
+""" % {"script": os.path.basename(sys.argv[0]), "name": self.name, "title": title, "description": description,
+                "cells": len(self.cells), "across": across, "site": site, "module": self.terrain_module(),
+                "extra": self.cfg_extra})
+        os.makedirs(os.path.join(HERE, "blend"), exist_ok=True)
+        bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, "blend", self.name + ".blend"), check_existing=False)
+        print("written:", self.out)
+
+    # --- previews
+
+    def render(self, shots):
+        """shots: (name, camera location, target) in meters"""
+        os.makedirs(RENDERS, exist_ok=True)
+        scene = self.scene
+        world = bpy.data.worlds.new("space")
+        world.color = (0.01, 0.01, 0.015)
+        scene.world = world
+        bpy.ops.mesh.primitive_plane_add(size=1000, location=(0, 0, -0.5))
+        ground = bpy.context.active_object
+        gmat = bpy.data.materials.new("moon")
+        gmat.use_nodes = True
+        gmat.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = PREVIEW_GROUND + (1,)
+        gmat.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 1.0
+        ground.data.materials.append(gmat)
+        sun_data = bpy.data.lights.new("sun", 'SUN')
+        sun_data.energy = 4.0
+        sun = _link(bpy.data.objects.new("sun", sun_data))
+        sun.rotation_euler = (math.radians(50), math.radians(10), math.radians(35))
+        cam_data = bpy.data.cameras.new("cam")
+        cam_data.lens = 35
+        cam_data.clip_end = 3000
+        cam = _link(bpy.data.objects.new("cam", cam_data))
+        scene.camera = cam
+        scene.render.engine = 'CYCLES'
+        scene.cycles.samples = 16
+        scene.cycles.device = 'CPU'
+        scene.render.resolution_x = 1280
+        scene.render.resolution_y = 800
+        for name, location, target in shots:
+            cam.location = location
+            cam.rotation_euler = (Vector(target) - Vector(location)).to_track_quat('-Z', 'Y').to_euler()
+            scene.render.filepath = os.path.join(RENDERS, name + ".png")
+            bpy.ops.render.render(write_still=True)
+            print("render:", scene.render.filepath)
+
+
+def preview_colors(red, green, blue):
+    """the mask layers with stand-in colours"""
+    rng = np.random.default_rng(3)
+    grain = (rng.random(red.shape) * 0.04)[..., None]
+    col = np.array(PREVIEW_GROUND) * np.ones(red.shape + (3,))
+    col = col + (np.array(PREVIEW_ASPHALT) + grain - col) * red[..., None]
+    col = col + (np.array(PAINT_COLOR) - col) * green[..., None]
+    col = col + (np.array(PREVIEW_CONCRETE) + grain - col) * blue[..., None]
+    return col
+
+
+def save_preview_sheet(name, tiles, columns):
+    """tiles: list of H x W x 3 preview images of the same size, written side by side into renders/"""
+    h, w = tiles[0].shape[:2]
+    rows = (len(tiles) + columns - 1) // columns
+    sheet = np.full((rows * (h + 8), columns * (w + 8), 3), 0.05)
+    for i, tile in enumerate(tiles):
+        r, c = divmod(i, columns)
+        y = (rows - 1 - r) * (h + 8)          # row 0 of an image is its bottom
+        sheet[y + 4:y + 4 + h, c * (w + 8) + 4:c * (w + 8) + 4 + w] = tile
+    _save_image(name, RENDERS, sheet)
