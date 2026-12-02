@@ -499,3 +499,115 @@ def save_preview_sheet(name, tiles, columns):
         y = (rows - 1 - r) * (h + 8)          # row 0 of an image is its bottom
         sheet[y + 4:y + 4 + h, c * (w + 8) + 4:c * (w + 8) + 4 + w] = tile
     _save_image(name, RENDERS, sheet)
+
+
+# ---------------------------------------------------------------- simple shapes for buildings (placeholders)
+# All take a bmesh and build into it; positions in meters (Blender x right, y forward, z up).
+
+def box(bm, center, size, rot_z=0.0, tilt=None):
+    """size (x, y, z); rot_z: turn around z (degrees); tilt: (axis, degrees) applied before the turn"""
+    m = Matrix.Translation(Vector(center)) @ Matrix.Rotation(math.radians(rot_z), 4, 'Z')
+    if tilt:
+        m = m @ Matrix.Rotation(math.radians(tilt[1]), 4, tilt[0])
+    m = m @ Matrix.Diagonal(Vector(size).to_4d())
+    bmesh.ops.create_cube(bm, size=1.0, matrix=m)
+
+
+def prism(bm, points, z0, height):
+    """an upright prism over a counter-clockwise outline [(x, y), ...]"""
+    bottom = [bm.verts.new((x, y, z0)) for x, y in points]
+    top = [bm.verts.new((x, y, z0 + height)) for x, y in points]
+    bm.faces.new(list(reversed(bottom)))
+    bm.faces.new(top)
+    n = len(points)
+    for i in range(n):
+        j = (i + 1) % n
+        bm.faces.new((bottom[i], bottom[j], top[j], top[i]))
+
+
+def hex_prism(bm, center, radius, z0, height, rot=0.0):
+    cx, cy = center
+    prism(bm, [(cx + radius * math.cos(math.radians(60 * i + rot)), cy + radius * math.sin(math.radians(60 * i + rot)))
+               for i in range(6)], z0, height)
+
+
+def cylinder(bm, center, radius, height, segments=24, axis='Z', rot_z=0.0, caps=True, radius2=None):
+    """center is the middle of the cylinder; axis: 'Z' upright, 'X' or 'Y' lying, then turned by rot_z"""
+    m = Matrix.Translation(Vector(center)) @ Matrix.Rotation(math.radians(rot_z), 4, 'Z')
+    if axis == 'X':
+        m = m @ Matrix.Rotation(math.radians(90), 4, 'Y')
+    elif axis == 'Y':
+        m = m @ Matrix.Rotation(math.radians(90), 4, 'X')
+    bmesh.ops.create_cone(bm, cap_ends=caps, segments=segments, radius1=radius,
+                          radius2=radius if radius2 is None else radius2, depth=height, matrix=m)
+
+
+def dome(bm, center, radius, segments=24):
+    """the upper half of a sphere standing on center (open at the bottom)"""
+    new = bmesh.ops.create_uvsphere(bm, u_segments=segments, v_segments=segments // 2, radius=radius,
+                                    matrix=Matrix.Translation(Vector(center)))
+    below = [v for v in new["verts"] if v.co.z < center[2] - 1e-4]
+    bmesh.ops.delete(bm, geom=below, context='VERTS')
+
+
+def vault(bm, center, radius, length, axis='X', segments=16):
+    """a half cylinder lying on the ground (a hangar or greenhouse hall), closed at both ends"""
+    cx, cy, cz = center
+    ends = []
+    for s in (-0.5, 0.5):
+        ring = []
+        for k in range(segments + 1):
+            a = math.pi * k / segments
+            u, w = radius * math.cos(a), radius * math.sin(a)
+            p = (cx + s * length, cy + u, cz + w) if axis == 'X' else (cx + u, cy + s * length, cz + w)
+            ring.append(bm.verts.new(p))
+        ends.append(ring)
+    a, b = ends
+    for k in range(segments):
+        bm.faces.new((a[k], a[k + 1], b[k + 1], b[k]))
+    bm.faces.new(a)
+    bm.faces.new(list(reversed(b)))
+    bm.faces.new((a[0], b[0], b[-1], a[-1]))       # floor
+
+
+def _finish_part_mesh(bm, smooth):
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.001)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    if smooth:
+        for f in bm.faces:
+            f.smooth = True
+        sharp = [e for e in bm.edges if len(e.link_faces) == 2 and e.calc_face_angle(0) > math.radians(35)]
+        bmesh.ops.split_edges(bm, edges=sharp)
+    uv = bm.loops.layers.uv.verify()
+    for f in bm.faces:
+        for l in f.loops:
+            l[uv].uv = (0.5, 0.5)
+    bmesh.ops.triangulate(bm, faces=bm.faces)
+
+
+def _add_part(self, name, color, build, shader="KSP/Diffuse", collider=True, smooth=False):
+    """A building part: build(bm) fills a bmesh. collider: a convex mesh collider of the part's hull."""
+    bm = bmesh.new()
+    build(bm)
+    hull_source = bm.copy() if collider else None
+    _finish_part_mesh(bm, smooth)
+    obj = _mesh_object(name, bm, self.root)
+    if not hasattr(self, "_materials"):
+        self._materials = {}
+    key = (shader, tuple(color))
+    if key not in self._materials:
+        self._materials[key] = self.material("%s_%d" % (shader.split("/")[-1].lower(), len(self._materials)), shader, tuple(color) + (1,) * (4 - len(color)))
+    obj.data.materials.append(self._materials[key])
+    if collider:
+        bmesh.ops.convex_hull(hull_source, input=hull_source.verts, use_existing_faces=False)
+        loose = [v for v in hull_source.verts if not v.link_faces]
+        bmesh.ops.delete(hull_source, geom=loose, context='VERTS')
+        bmesh.ops.triangulate(hull_source, faces=hull_source.faces)
+        col = _mesh_object("col_" + name, hull_source, self.root)
+        col.muproperties.collider = 'MU_COL_MESH'
+        col.muproperties.isConvex = True
+        col.hide_render = True
+    return obj
+
+
+Static.add_part = _add_part

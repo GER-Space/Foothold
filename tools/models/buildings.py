@@ -1,0 +1,182 @@
+"""
+Foothold building placeholders: simple shapes on Foothold platforms, one per building in Buildings.cfg, so colonies
+can be laid out and tested before the real models exist.
+
+    Foothold_Core_M        hex tower with a glass dome and an antenna (7 cells)
+    Foothold_Habitat_M     a large dome and three small ones, joined by tubes (7 cells)
+    Foothold_Greenhouse_M  two green vaulted halls and a pump house (7 cells)
+    Foothold_Mine_M        headframe, conveyor, hopper and an ore heap (7 cells)
+    Foothold_Refinery_M    three tanks, a process hall, pipes and a chimney (7 cells)
+    Foothold_Workshop_L    a large hangar with a door facing forward (+z in KK), offices and a gantry crane (19 cells)
+    Foothold_Warehouse_M   a long hall with roller doors and stacked containers (7 cells)
+
+The ground is the same as the platforms' (asphalt top, concrete edge, terrain skirt, snap points); each part of a
+building has a convex mesh collider.
+
+    python tools/models/buildings.py --mu-addon <folder that contains io_object_mu> [--render] [--only Core,Mine]
+"""
+import math
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import foothold_static as fs  # noqa: E402
+from foothold_static import box, cylinder, dome, hex_prism, vault  # noqa: E402
+
+only = None
+if "--only" in sys.argv:
+    only = sys.argv[sys.argv.index("--only") + 1].split(",")
+    i = sys.argv.index("--only")
+    del sys.argv[i:i + 2]
+args = fs.parse_args()
+fs.shared_textures()
+
+T = fs.TOP
+CONCRETE_BAND = 1.0
+
+# colours
+WHITE = (0.88, 0.88, 0.86)
+LIGHT = (0.75, 0.76, 0.78)
+GREY = (0.45, 0.46, 0.48)
+DARK = (0.12, 0.12, 0.13)
+GLASS = (0.30, 0.50, 0.75)
+LIGHTS = (0.65, 0.9, 1.0)          # unlit window bands
+WARM = (1.0, 0.82, 0.5)
+RED = (0.9, 0.15, 0.1)
+
+
+def start(name, radius):
+    s = fs.Static(name, radius=radius, folder="Buildings")
+    s.build_ground()
+    s.build_collider()
+    s.add_snap_points()
+    X, Y = s.mask_grid()
+    edge = s.edge_distance(X, Y)
+    red = fs.cover(edge, s.px)
+    blue = red * fs.cover(CONCRETE_BAND - edge, s.px)
+    # the platform of the same size has this mask already (platforms.py): share it, KK loads each texture once
+    s.mask_url = "Foothold/Statics/Platforms/Foothold_Platform_%s_Mask" % ["S", "M", "L", "XL"][radius]
+    s.preview = fs.preview_colors(red, red * 0, blue)
+    return s
+
+
+def core():
+    s = start("Foothold_Core_M", 1)
+    s.add_part("tier1", LIGHT, lambda bm: hex_prism(bm, (0, 0), 9, T, 6))
+    s.add_part("tier2", WHITE, lambda bm: hex_prism(bm, (0, 0), 6, T + 6, 4))
+    s.add_part("dome", GLASS, lambda bm: dome(bm, (0, 0, T + 10), 4.5), smooth=True)
+    s.add_part("band", LIGHTS, lambda bm: hex_prism(bm, (0, 0), 9.06, T + 3.6, 0.6), shader="KSP/Unlit", collider=False)
+    for i in range(3):
+        a = math.radians(120 * i + 90)
+        d = 9 * math.cos(math.radians(30))
+        s.add_part("door%d" % i, DARK, lambda bm, a=a: box(bm, (d * math.cos(a), d * math.sin(a), T + 1.5), (0.5, 3, 3), rot_z=math.degrees(a)), collider=False)
+    s.add_part("mast", GREY, lambda bm: cylinder(bm, (4.2, 0, T + 14), 0.2, 8, segments=8))
+    s.add_part("mast_light", RED, lambda bm: box(bm, (4.2, 0, T + 18.2), (0.5, 0.5, 0.5)), shader="KSP/Unlit", collider=False)
+    return s
+
+
+def habitat():
+    s = start("Foothold_Habitat_M", 1)
+    s.add_part("drum", LIGHT, lambda bm: cylinder(bm, (0, 0, T + 1), 8, 2, segments=32))
+    s.add_part("dome", WHITE, lambda bm: dome(bm, (0, 0, T + 2), 8, segments=32), smooth=True)
+    s.add_part("band", WARM, lambda bm: cylinder(bm, (0, 0, T + 1.2), 8.05, 0.5, segments=32, caps=False), shader="KSP/Unlit", collider=False, smooth=True)
+    for i in range(3):
+        a = math.radians(120 * i + 30)
+        x, y = 16 * math.cos(a), 16 * math.sin(a)
+        s.add_part("drum%d" % i, LIGHT, lambda bm, x=x, y=y: cylinder(bm, (x, y, T + 0.75), 5, 1.5, segments=24))
+        s.add_part("dome%d" % i, WHITE, lambda bm, x=x, y=y: dome(bm, (x, y, T + 1.5), 5), smooth=True)
+        s.add_part("band%d" % i, WARM, lambda bm, x=x, y=y: cylinder(bm, (x, y, T + 0.9), 5.05, 0.4, segments=24, caps=False), shader="KSP/Unlit", collider=False, smooth=True)
+        s.add_part("tube%d" % i, GREY, lambda bm, a=a: cylinder(bm, (11.5 * math.cos(a), 11.5 * math.sin(a), T + 1.6), 1.4, 7, segments=12, axis='X', rot_z=math.degrees(a)), smooth=True)
+    return s
+
+
+def greenhouse():
+    s = start("Foothold_Greenhouse_M", 1)
+    for i, y in enumerate((-6.0, 6.0)):
+        s.add_part("hall%d" % i, (0.55, 0.82, 0.50), lambda bm, y=y: vault(bm, (0, y, T), 4.5, 26, axis='X'), smooth=True)
+        for k in range(7):
+            x = -12 + 4 * k
+            s.add_part("rib%d_%d" % (i, k), LIGHT, lambda bm, x=x, y=y: cylinder(bm, (x, y, T), 4.6, 0.3, segments=24, axis='X', caps=False), collider=False, smooth=True)
+    s.add_part("pumphouse", LIGHT, lambda bm: box(bm, (16.5, 0, T + 2), (5, 6, 4)))
+    s.add_part("tank", WHITE, lambda bm: cylinder(bm, (-16.5, 0, T + 3), 2.2, 6, segments=20), smooth=True)
+    return s
+
+
+def mine():
+    s = start("Foothold_Mine_M", 1)
+    hx, hy = -8.0, 0.0
+    for dx in (-2.5, 2.5):
+        for dy in (-2.5, 2.5):
+            s.add_part("leg%+d%+d" % (dx, dy), (0.75, 0.40, 0.15), lambda bm, dx=dx, dy=dy: box(bm, (hx + dx, hy + dy, T + 7), (0.6, 0.6, 14)))
+    s.add_part("housing", (0.75, 0.40, 0.15), lambda bm: box(bm, (hx, hy, T + 15.5), (7, 7, 3)))
+    s.add_part("wheel", GREY, lambda bm: cylinder(bm, (hx, hy + 3.8, T + 15.5), 2.0, 0.4, segments=20, axis='Y'), smooth=True)
+    s.add_part("shaft", DARK, lambda bm: box(bm, (hx, hy, T + 1.5), (3.5, 3.5, 3)), collider=False)
+    s.add_part("conveyor", GREY, lambda bm: box(bm, (-1.0, -3.0, T + 11.8), (16, 1.4, 0.6), rot_z=-23.2, tilt=("Y", 18)))
+    for dx in (-2, 2):
+        for dy in (-2, 2):
+            s.add_part("hleg%+d%+d" % (dx, dy), GREY, lambda bm, dx=dx, dy=dy: box(bm, (6 + dx, -6 + dy, T + 3), (0.4, 0.4, 6)))
+    s.add_part("hopper", (0.75, 0.40, 0.15), lambda bm: box(bm, (6, -6, T + 7.5), (6, 6, 3)))
+    s.add_part("funnel", (0.75, 0.40, 0.15), lambda bm: cylinder(bm, (6, -6, T + 5), 3.0, 2, segments=4, rot_z=45, radius2=0.8))
+    s.add_part("ore", (0.42, 0.34, 0.27), lambda bm: cylinder(bm, (8, 9, T + 1.6), 6, 3.2, segments=20, radius2=0.5), smooth=True)
+    return s
+
+
+def refinery():
+    s = start("Foothold_Refinery_M", 1)
+    for i, y in enumerate((-7.5, 0.0, 7.5)):
+        s.add_part("tank%d" % i, WHITE, lambda bm, y=y: cylinder(bm, (-10, y, T + 5), 3, 10, segments=24), smooth=True)
+        s.add_part("tanktop%d" % i, WHITE, lambda bm, y=y: dome(bm, (-10, y, T + 10), 3), smooth=True)
+        s.add_part("pipe%d" % i, GREY, lambda bm, y=y: cylinder(bm, (-3.5, y * 0.5, T + 4), 0.4, 10, segments=10, axis='X', rot_z=math.degrees(math.atan2(-y * 0.5, 10))), collider=False, smooth=True)
+    s.add_part("hall", (0.85, 0.55, 0.20), lambda bm: box(bm, (7, 0, T + 3.5), (14, 11, 7)))
+    s.add_part("roof", GREY, lambda bm: box(bm, (7, 0, T + 7.2), (14.4, 11.4, 0.4)))
+    s.add_part("door", DARK, lambda bm: box(bm, (14.1, 0, T + 2), (0.3, 4, 4)), collider=False)
+    s.add_part("chimney", GREY, lambda bm: cylinder(bm, (10, 3, T + 10), 1.0, 20, segments=16), smooth=True)
+    s.add_part("chimney_top", RED, lambda bm: cylinder(bm, (10, 3, T + 19.5), 1.05, 1.0, segments=16), collider=False, smooth=True)
+    return s
+
+
+def workshop():
+    s = start("Foothold_Workshop_L", 2)
+    s.add_part("hangar", LIGHT, lambda bm: vault(bm, (0, -8, T), 13, 40, axis='Y', segments=24), smooth=True)
+    s.add_part("door", (0.95, 0.75, 0.10), lambda bm: box(bm, (0, 12.1, T + 6), (14, 0.4, 12)), collider=False)
+    s.add_part("door_frame", GREY, lambda bm: box(bm, (0, 12.0, T + 12.6), (16, 0.6, 1.2)), collider=False)
+    s.add_part("offices", GREY, lambda bm: box(bm, (19, -6, T + 3), (9, 18, 6)))
+    s.add_part("windows", LIGHTS, lambda bm: box(bm, (14.45, -6, T + 4), (0.1, 15, 0.8)), shader="KSP/Unlit", collider=False)
+    for x in (-11, 11):
+        s.add_part("post%+d" % x, (0.95, 0.75, 0.10), lambda bm, x=x: box(bm, (x, 28, T + 8), (1, 1, 16)))
+    s.add_part("beam", (0.95, 0.75, 0.10), lambda bm: box(bm, (0, 28, T + 16.5), (24, 1.4, 1.4)))
+    s.add_part("hoist", GREY, lambda bm: box(bm, (3, 28, T + 15.3), (2, 2, 1)), collider=False)
+    return s
+
+
+def warehouse():
+    s = start("Foothold_Warehouse_M", 1)
+    s.add_part("hall", (0.45, 0.55, 0.70), lambda bm: box(bm, (0, -4, T + 4), (28, 14, 8)))
+    s.add_part("roof", GREY, lambda bm: box(bm, (0, -4, T + 8.2), (28.6, 14.6, 0.4)))
+    for i, x in enumerate((-9, 0, 9)):
+        s.add_part("door%d" % i, DARK, lambda bm, x=x: box(bm, (x, 3.1, T + 2.5), (5, 0.3, 5)), collider=False)
+    containers = [((0.2, 0.35, 0.7), (-8, 11, 1.3)), ((0.75, 0.2, 0.15), (-1.5, 11, 1.3)), ((0.3, 0.55, 0.3), (5, 11, 1.3)),
+                  ((0.75, 0.2, 0.15), (-4.75, 11, 3.9)), ((0.2, 0.35, 0.7), (1.75, 11, 3.9))]
+    for i, (color, (x, y, z)) in enumerate(containers):
+        s.add_part("container%d" % i, color, lambda bm, x=x, y=y, z=z: box(bm, (x, y, T + z), (6.1, 2.5, 2.6)))
+    return s
+
+
+BUILDINGS = [
+    ("Core", core, "Colony Core", "A placeholder colony core: a hex tower with a glass dome and an antenna."),
+    ("Habitat", habitat, "Habitat", "A placeholder habitat: a large dome and three small ones, joined by tubes."),
+    ("Greenhouse", greenhouse, "Greenhouse", "A placeholder greenhouse: two vaulted halls and a pump house."),
+    ("Mine", mine, "Mine", "A placeholder mine: headframe, conveyor, hopper and an ore heap."),
+    ("Refinery", refinery, "Refinery", "A placeholder refinery: tanks, a process hall and a chimney."),
+    ("Workshop", workshop, "Construction Workshop", "A placeholder construction workshop: a large hangar, offices and a gantry crane."),
+    ("Warehouse", warehouse, "Warehouse", "A placeholder warehouse: a long hall with roller doors and stacked containers."),
+]
+
+for key, make, title, description in BUILDINGS:
+    if only and key not in only:
+        continue
+    s = make()
+    s.finish(title="Foothold %s (placeholder)" % title, description=description + " On a hex platform with a sloped skirt and a buried foundation for uneven ground.")
+    if args.render:
+        d = s.half
+        s.render([("building_%s" % key.lower(), (d * 1.25, -d * 1.15, d * 0.8), (0, 0, 3))])
