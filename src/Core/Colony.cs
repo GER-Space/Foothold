@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -16,8 +17,9 @@ namespace Foothold
 
         public List<Building> buildings = new List<Building>();
         public ResourceLedger resources = new ResourceLedger();
-        /// <summary>Names of the colonists living here (phase 3: assigned to habitats)</summary>
-        public List<string> colonists = new List<string>();
+        public List<Colonist> colonists = new List<Colonist>();
+        /// <summary>Days the colonists went without enough food (back to 0 once they are fed)</summary>
+        public double hungryDays = 0d;
         /// <summary>Universal time the colony was simulated up to</summary>
         public double lastUpdate = -1d;
 
@@ -30,6 +32,94 @@ namespace Foothold
         public IEnumerable<Building> WorkingBuildings => buildings.Where(b => b.Works);
 
         public int ColonistCapacity => WorkingBuildings.Sum(b => b.Definition.colonistCapacity);
+
+        public int FreeBeds => ColonistCapacity - colonists.Count;
+
+        public int Jobs => WorkingBuildings.Sum(b => b.Definition.jobs);
+
+        /// <summary>The workers strike when they went hungry for longer than strikeAfterDays</summary>
+        public bool OnStrike => hungryDays > FootholdSettings.strikeAfterDays;
+
+        public Colonist GetColonist(string name) => colonists.FirstOrDefault(c => c.name == name);
+
+        public int Residents(Building building) => colonists.Count(c => c.home == building.uuid);
+
+        public int Workers(Building building) => colonists.Count(c => c.work == building.uuid);
+
+        /// <summary>
+        /// How much a working building produces, 0..1: buildings without jobs always run fully; the others by their
+        /// share of workers, and not at all during a strike (except the ones that make food, or the strike would
+        /// never end)
+        /// </summary>
+        public double Efficiency(Building building)
+        {
+            BuildingDefinition definition = building.Definition;
+            if (!building.Works)
+            {
+                return 0d;
+            }
+            if (definition.jobs <= 0)
+            {
+                return 1d;
+            }
+            if (OnStrike && !definition.MakesFood)
+            {
+                return 0d;
+            }
+            return Math.Min(1d, (double)Workers(building) / definition.jobs);
+        }
+
+
+        /// <summary>
+        /// Gives colonists without a bed a free bed in a working habitat, and colonists with a bed but without work a
+        /// free job; drops beds and jobs in buildings that don't work (any more). Homeless colonists don't work.
+        /// </summary>
+        public void AssignHomesAndJobs()
+        {
+            Dictionary<string, Building> working = WorkingBuildings.ToDictionary(b => b.uuid);
+            foreach (Colonist colonist in colonists)
+            {
+                if (colonist.home != null && (!working.TryGetValue(colonist.home, out Building home) || home.Definition.colonistCapacity <= 0))
+                {
+                    colonist.home = null;
+                }
+                if (colonist.work != null && (colonist.home == null || !working.TryGetValue(colonist.work, out Building job) || job.Definition.jobs <= 0))
+                {
+                    colonist.work = null;
+                }
+            }
+            // more colonists in a habitat or building than it has room for (it was replaced by a smaller one)
+            foreach (Building building in working.Values)
+            {
+                foreach (Colonist extra in colonists.Where(c => c.home == building.uuid).Skip(building.Definition.colonistCapacity).ToList())
+                {
+                    extra.home = null;
+                    extra.work = null;
+                }
+                foreach (Colonist extra in colonists.Where(c => c.work == building.uuid).Skip(building.Definition.jobs).ToList())
+                {
+                    extra.work = null;
+                }
+            }
+            foreach (Colonist colonist in colonists.Where(c => c.home == null))
+            {
+                Building habitat = working.Values.FirstOrDefault(b => Residents(b) < b.Definition.colonistCapacity);
+                if (habitat == null)
+                {
+                    break;
+                }
+                colonist.home = habitat.uuid;
+            }
+            foreach (Colonist colonist in colonists.Where(c => c.home != null && c.work == null))
+            {
+                Building job = working.Values.FirstOrDefault(b => Workers(b) < b.Definition.jobs);
+                if (job == null)
+                {
+                    break;
+                }
+                colonist.work = job.uuid;
+            }
+        }
 
 
         /// <summary>
@@ -66,6 +156,7 @@ namespace Foothold
                 }
             }
             resources.SetCapacities(capacities);
+            AssignHomesAndJobs();
         }
 
 
@@ -78,9 +169,10 @@ namespace Foothold
             {
                 building.Save(node.AddNode("BUILDING"));
             }
-            foreach (string colonist in colonists)
+            node.AddValue("hungryDays", hungryDays.ToString("R", System.Globalization.CultureInfo.InvariantCulture));
+            foreach (Colonist colonist in colonists)
             {
-                node.AddValue("colonist", colonist);
+                colonist.Save(node.AddNode("COLONIST"));
             }
             resources.Save(node.AddNode("RESOURCES"));
         }
@@ -105,7 +197,15 @@ namespace Foothold
                     colony.buildings.Add(building);
                 }
             }
-            colony.colonists.AddRange(node.GetValues("colonist"));
+            node.TryGetValue("hungryDays", ref colony.hungryDays);
+            foreach (ConfigNode colonistNode in node.GetNodes("COLONIST"))
+            {
+                Colonist colonist = Colonist.Load(colonistNode);
+                if (colonist != null)
+                {
+                    colony.colonists.Add(colonist);
+                }
+            }
             ConfigNode resourcesNode = node.GetNode("RESOURCES");
             if (resourcesNode != null)
             {

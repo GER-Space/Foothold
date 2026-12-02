@@ -11,12 +11,6 @@ namespace Foothold
     public static class ColonySimulation
     {
         /// <summary>
-        /// Set by a life support adapter (phase 3) when the life support mod feeds the colonists itself
-        /// </summary>
-        public static Func<Colony, bool> lifeSupportFeeds = colony => false;
-
-
-        /// <summary>
         /// Simulates a colony up to a universal time
         /// </summary>
         public static void Advance(Colony colony, double now)
@@ -29,46 +23,83 @@ namespace Foothold
             }
 
             double remaining = now - colony.lastUpdate;
-            double secondsPerDay = KSPUtil.dateTimeFormatter.Day;
             while (remaining > 0d)
             {
                 double step = Math.Min(remaining, FootholdSettings.maxStep);
-                Step(colony, step / secondsPerDay);
+                Step(colony, step);
                 remaining -= step;
             }
             colony.lastUpdate = now;
         }
 
 
-        private static void Step(Colony colony, double days)
+        private static void Step(Colony colony, double seconds)
         {
             ResourceLedger resources = colony.resources;
+            double days = seconds / KSPUtil.dateTimeFormatter.Day;
 
             foreach (Building building in colony.WorkingBuildings)
             {
                 BuildingDefinition definition = building.Definition;
+                double efficiency = colony.Efficiency(building);
+                if (efficiency <= 0d)
+                {
+                    continue;
+                }
 
                 foreach (Mine mine in definition.mines)
                 {
                     building.abundance.TryGetValue(mine.resource, out double abundance);
-                    resources.Add(mine.resource, mine.perDayPerPercent * abundance * 100d * days);
+                    resources.Add(mine.resource, mine.perDayPerPercent * abundance * 100d * days * efficiency);
                 }
 
                 foreach (Recipe recipe in definition.recipes)
                 {
-                    RunRecipe(resources, recipe, days);
+                    RunRecipe(resources, recipe, days * efficiency);
                 }
             }
 
-            if (!lifeSupportFeeds(colony) && colony.colonists.Count > 0)
+            Feed(colony, seconds);
+        }
+
+
+        /// <summary>
+        /// The colonists eat and drink what the life support profile says, at the ration factor. Not enough of it
+        /// counts towards a strike (the share they went without); enough of everything ends it.
+        /// </summary>
+        private static void Feed(Colony colony, double seconds)
+        {
+            int count = colony.colonists.Count;
+            if (count == 0)
             {
-                double needed = colony.colonists.Count * FootholdSettings.foodPerColonistPerDay * FootholdSettings.rationFactor * days;
-                double eaten = resources.Take(FootholdSettings.foodResource, needed);
-                if (eaten < needed * 0.999d)
+                colony.hungryDays = 0d;
+                return;
+            }
+            bool wasOnStrike = colony.OnStrike;
+            double fed = 1d;
+            foreach (LifeSupport.Need need in LifeSupport.Needs)
+            {
+                double needed = need.perSecond * count * FootholdSettings.rationFactor * seconds;
+                if (needed <= 0d)
                 {
-                    // phase 3: what hunger does to colonists
-                    Log.Normal(colony.Key + ": not enough " + FootholdSettings.foodResource + " (" + eaten.ToString("F2") + " of " + needed.ToString("F2") + ")");
+                    continue;
                 }
+                double taken = colony.resources.Take(need.resource, needed);
+                fed = Math.Min(fed, taken / needed);
+            }
+            if (fed >= 0.999d)
+            {
+                colony.hungryDays = 0d;
+                if (wasOnStrike)
+                {
+                    Log.Screen(colony.groupName + ": the colonists have food again, the strike is over");
+                }
+                return;
+            }
+            colony.hungryDays += seconds / KSPUtil.dateTimeFormatter.Day * (1d - fed);
+            if (!wasOnStrike && colony.OnStrike)
+            {
+                Log.Screen(colony.groupName + ": the colonists went hungry for too long and strike until they get food");
             }
         }
 

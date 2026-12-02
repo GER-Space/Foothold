@@ -104,6 +104,7 @@ namespace Foothold
         {
             Instance = this;
             FootholdSettings.Load();
+            LifeSupport.Load();
             BuildingDatabase.Load();
             KerbalKonstructs.API.OnStaticPlaced += OnStaticPlaced;
             KerbalKonstructs.API.OnStaticRemoved += OnStaticRemoved;
@@ -274,6 +275,7 @@ namespace Foothold
 
             if (colony.buildings.Count == 0)
             {
+                ColonistTransfer.SendHome(colony);
                 colonies.Remove(colony.Key);
                 Log.UserInfo("Colony " + colony.Key + " has no buildings left and is gone");
                 return;

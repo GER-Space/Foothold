@@ -60,21 +60,29 @@
       <HintPath>$(KSPManaged)\UnityEngine.CoreModule.dll</HintPath>
       <Private>False</Private>
     </Reference>
+    <Reference Include="UnityEngine.IMGUIModule">
+      <HintPath>$(KSPManaged)\UnityEngine.IMGUIModule.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Config\BuildingDefinition.cs" />
     <Compile Include="Config\FootholdSettings.cs" />
     <Compile Include="Core\Building.cs" />
+    <Compile Include="Core\Colonist.cs" />
+    <Compile Include="Core\ColonistTransfer.cs" />
     <Compile Include="Core\Colony.cs" />
     <Compile Include="Core\ResourceLedger.cs" />
     <Compile Include="Core\Outpost.cs" />
     <Compile Include="FootholdScenario.cs" />
     <Compile Include="Grid\Connectivity.cs" />
     <Compile Include="Grid\HexCoord.cs" />
+    <Compile Include="LifeSupport\LifeSupport.cs" />
     <Compile Include="Log.cs" />
     <Compile Include="Simulation\ColonySimulation.cs" />
     <Compile Include="Simulation\ResourceScan.cs" />
     <Compile Include="Terrain\TerrainWork.cs" />
+    <Compile Include="UI\ColonyWindow.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />

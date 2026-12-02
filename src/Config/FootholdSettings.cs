@@ -15,14 +15,17 @@ namespace Foothold
         /// <summary>How often the colonies are simulated while the game runs (real seconds).</summary>
         public static float updateInterval = 1f;
 
-        /// <summary>Food a colonist eats per day (units of foodResource) before the ration factor.</summary>
-        public static double foodPerColonistPerDay = 1d;
-
-        /// <summary>Colonists eat this share of a normal ration.</summary>
+        /// <summary>Colonists eat this share of a normal ration (what they eat: LifeSupport).</summary>
         public static double rationFactor = 0.5d;
 
-        /// <summary>The resource colonists eat when no life support mod is installed.</summary>
-        public static string foodResource = "Food";
+        /// <summary>Days without enough food before the workers strike.</summary>
+        public static double strikeAfterDays = 3d;
+
+        /// <summary>Only kerbals with this trait can move into a colony.</summary>
+        public static string colonistTrait = "Colonist";
+
+        /// <summary>Vessels within this distance (m) of a colony's center can drop colonists off and pick them up.</summary>
+        public static double moveInRange = 300d;
 
         /// <summary>
         /// Smallest map decal radius (meters) that still shows on the terrain: terrain work smaller than this is a white
@@ -47,13 +50,14 @@ namespace Foothold
                 node.TryGetValue("cellEdge", ref cellEdge);
                 node.TryGetValue("maxStep", ref maxStep);
                 node.TryGetValue("updateInterval", ref updateInterval);
-                node.TryGetValue("foodPerColonistPerDay", ref foodPerColonistPerDay);
                 node.TryGetValue("rationFactor", ref rationFactor);
-                node.TryGetValue("foodResource", ref foodResource);
+                node.TryGetValue("strikeAfterDays", ref strikeAfterDays);
+                node.TryGetValue("colonistTrait", ref colonistTrait);
+                node.TryGetValue("moveInRange", ref moveInRange);
                 node.TryGetValue("shipPartsResource", ref shipPartsResource);
                 node.TryGetValue("minDecalRadius", ref minDecalRadius);
             }
-            Log.Normal("Settings: cell edge " + cellEdge + " m, food " + foodResource + ", ship parts " + shipPartsResource);
+            Log.Normal("Settings: cell edge " + cellEdge + " m, ship parts " + shipPartsResource + ", colonist trait " + colonistTrait);
         }
     }
 }

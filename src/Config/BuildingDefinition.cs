@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Foothold
 {
@@ -27,6 +28,13 @@ namespace Foothold
                 if (string.IsNullOrEmpty(resource) || !node.TryGetValue(amountKey, ref amount))
                 {
                     Log.UserWarning("Ignoring a " + nodeName + " without resource or " + amountKey + " in " + parent.GetValue("name"));
+                    continue;
+                }
+                // @food, @water: the life support profile's resource, the amount in rations; dropped when the profile
+                // has none (no water)
+                resource = LifeSupport.Resolve(resource, ref amount);
+                if (resource == null)
+                {
                     continue;
                 }
                 list.Add(new ResourceAmount(resource, amount));
@@ -98,12 +106,17 @@ namespace Foothold
         public bool isConnector = false;
         /// <summary>Colonists that can live here</summary>
         public int colonistCapacity = 0;
+        /// <summary>Colonists working here at full production; 0: runs without workers</summary>
+        public int jobs = 0;
         /// <summary>false: decoration (lights, markings, flags) that can stand anywhere, also at an outpost without a colony</summary>
         public bool requiresColony = true;
 
         public List<ResourceAmount> storage = new List<ResourceAmount>();
         public List<Recipe> recipes = new List<Recipe>();
         public List<Mine> mines = new List<Mine>();
+
+        /// <summary>Makes something colonists eat or drink: keeps working during a strike</summary>
+        public bool MakesFood => recipes.Any(r => r.outputs.Any(o => LifeSupport.Resources.Contains(o.resource)));
 
         internal static BuildingDefinition Load(ConfigNode node)
         {
@@ -123,6 +136,7 @@ namespace Foothold
             node.TryGetValue("isCore", ref definition.isCore);
             node.TryGetValue("isConnector", ref definition.isConnector);
             node.TryGetValue("colonistCapacity", ref definition.colonistCapacity);
+            node.TryGetValue("jobs", ref definition.jobs);
             node.TryGetValue("requiresColony", ref definition.requiresColony);
             if (definition.isCore)
             {

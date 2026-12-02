@@ -14,6 +14,13 @@ namespace Foothold
             UnityEngine.Debug.LogWarning("Foothold: " + message);
         }
 
+        /// <summary>A message on screen (and in the log)</summary>
+        internal static void Screen(string message)
+        {
+            UnityEngine.Debug.Log("Foothold: " + message);
+            ScreenMessages.PostScreenMessage(message, 6f, ScreenMessageStyle.UPPER_CENTER);
+        }
+
         [Conditional("DEBUG")]
         internal static void Normal(string message)
         {
