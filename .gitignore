@@ -1,0 +1,7 @@
+src/obj/
+src/bin/
+.vs/
+*.zip
+*.pdb
+GameData/Foothold/PluginData/
+GameData/Foothold/Plugins/*.dll

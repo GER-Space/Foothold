@@ -1,0 +1,24 @@
+{
+	"NAME":"Foothold",
+	"URL":"https://raw.githubusercontent.com/GER-Space/Foothold/master/GameData/Foothold/Foothold.version",
+	"DOWNLOAD":"https://github.com/GER-Space/Foothold/releases",
+	"VERSION":
+	{
+		"MAJOR":0,
+		"MINOR":1,
+		"PATCH":0,
+		"BUILD":0
+	},
+	"KSP_VERSION":
+	{
+		"MAJOR":1,
+		"MINOR":12,
+		"PATCH":5
+	},
+	"KSP_VERSION_MIN":
+	{
+		"MAJOR":1,
+		"MINOR":12,
+		"PATCH":0
+	}
+}

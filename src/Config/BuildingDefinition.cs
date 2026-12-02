@@ -1,0 +1,198 @@
+using System;
+using System.Collections.Generic;
+
+namespace Foothold
+{
+    /// <summary>
+    /// One resource and an amount (per day for recipes, absolute for storage)
+    /// </summary>
+    public struct ResourceAmount
+    {
+        public string resource;
+        public double amount;
+
+        public ResourceAmount(string resource, double amount)
+        {
+            this.resource = resource;
+            this.amount = amount;
+        }
+
+        internal static List<ResourceAmount> Load(ConfigNode parent, string nodeName, string amountKey)
+        {
+            List<ResourceAmount> list = new List<ResourceAmount>();
+            foreach (ConfigNode node in parent.GetNodes(nodeName))
+            {
+                string resource = node.GetValue("resource");
+                double amount = 0d;
+                if (string.IsNullOrEmpty(resource) || !node.TryGetValue(amountKey, ref amount))
+                {
+                    Log.UserWarning("Ignoring a " + nodeName + " without resource or " + amountKey + " in " + parent.GetValue("name"));
+                    continue;
+                }
+                list.Add(new ResourceAmount(resource, amount));
+            }
+            return list;
+        }
+    }
+
+
+    /// <summary>
+    /// A conversion a building runs while it works: inputs per day become outputs per day.
+    /// It runs slower when an input runs short or the outputs have no room left.
+    /// </summary>
+    public class Recipe
+    {
+        public string name;
+        public List<ResourceAmount> inputs;
+        public List<ResourceAmount> outputs;
+
+        internal static Recipe Load(ConfigNode node)
+        {
+            return new Recipe
+            {
+                name = node.GetValue("name") ?? "recipe",
+                inputs = ResourceAmount.Load(node, "INPUT", "perDay"),
+                outputs = ResourceAmount.Load(node, "OUTPUT", "perDay")
+            };
+        }
+    }
+
+
+    /// <summary>
+    /// A mine: produces a resource of the planet's resource map at its spot. The rate scales with the abundance there
+    /// (perDayPerPercent units per day for each percent); the ground never runs out.
+    /// </summary>
+    public class Mine
+    {
+        public string resource;
+        public double perDayPerPercent;
+
+        internal static Mine Load(ConfigNode node)
+        {
+            Mine mine = new Mine { resource = node.GetValue("resource") };
+            if (string.IsNullOrEmpty(mine.resource) || !node.TryGetValue("perDayPerPercent", ref mine.perDayPerPercent))
+            {
+                return null;
+            }
+            return mine;
+        }
+    }
+
+
+    /// <summary>
+    /// What a KK model does in a colony: a FOOTHOLD_BUILDING config node. The building's static is a KK static of
+    /// that model; the building covers a disk of grid cells around the static's cell.
+    /// </summary>
+    public class BuildingDefinition
+    {
+        /// <summary>Unique name of the definition</summary>
+        public string name;
+        /// <summary>The KK model (name of its STATIC config) this definition is for</summary>
+        public string model;
+        public string title;
+        /// <summary>Radius of the hex footprint: 0 = 1 cell, 1 = 7 cells, 2 = 19 cells, 3 = 37 cells</summary>
+        public int radius = 0;
+        /// <summary>A colony's core: it is founded with one, and buildings work when they're connected to one</summary>
+        public bool isCore = false;
+        /// <summary>A road or tunnel piece: only connects buildings</summary>
+        public bool isConnector = false;
+        /// <summary>Colonists that can live here</summary>
+        public int colonistCapacity = 0;
+
+        public List<ResourceAmount> storage = new List<ResourceAmount>();
+        public List<Recipe> recipes = new List<Recipe>();
+        public List<Mine> mines = new List<Mine>();
+
+        internal static BuildingDefinition Load(ConfigNode node)
+        {
+            BuildingDefinition definition = new BuildingDefinition
+            {
+                name = node.GetValue("name"),
+                model = node.GetValue("model")
+            };
+            if (string.IsNullOrEmpty(definition.name) || string.IsNullOrEmpty(definition.model))
+            {
+                Log.UserWarning("Ignoring a FOOTHOLD_BUILDING without name or model");
+                return null;
+            }
+            definition.title = node.GetValue("title") ?? definition.name;
+            node.TryGetValue("radius", ref definition.radius);
+            definition.radius = Math.Max(0, Math.Min(3, definition.radius));
+            node.TryGetValue("isCore", ref definition.isCore);
+            node.TryGetValue("isConnector", ref definition.isConnector);
+            node.TryGetValue("colonistCapacity", ref definition.colonistCapacity);
+
+            definition.storage = ResourceAmount.Load(node, "STORAGE", "amount");
+            foreach (ConfigNode recipeNode in node.GetNodes("RECIPE"))
+            {
+                definition.recipes.Add(Recipe.Load(recipeNode));
+            }
+            foreach (ConfigNode mineNode in node.GetNodes("MINE"))
+            {
+                Mine mine = Mine.Load(mineNode);
+                if (mine != null)
+                {
+                    definition.mines.Add(mine);
+                }
+                else
+                {
+                    Log.UserWarning("Ignoring a MINE without resource or perDayPerPercent in " + definition.name);
+                }
+            }
+            return definition;
+        }
+    }
+
+
+    /// <summary>
+    /// All building definitions, by name and by KK model
+    /// </summary>
+    public static class BuildingDatabase
+    {
+        private static readonly Dictionary<string, BuildingDefinition> byName = new Dictionary<string, BuildingDefinition>();
+        private static readonly Dictionary<string, BuildingDefinition> byModel = new Dictionary<string, BuildingDefinition>();
+        private static bool loaded = false;
+
+        public static IEnumerable<BuildingDefinition> All => byName.Values;
+
+        internal static void Load()
+        {
+            if (loaded)
+            {
+                return;
+            }
+            loaded = true;
+            foreach (ConfigNode node in GameDatabase.Instance.GetConfigNodes("FOOTHOLD_BUILDING"))
+            {
+                BuildingDefinition definition = BuildingDefinition.Load(node);
+                if (definition == null)
+                {
+                    continue;
+                }
+                if (byName.ContainsKey(definition.name))
+                {
+                    Log.UserWarning("Duplicate FOOTHOLD_BUILDING " + definition.name + ": using the first one");
+                    continue;
+                }
+                if (byModel.ContainsKey(definition.model))
+                {
+                    Log.UserWarning("The model " + definition.model + " already belongs to " + byModel[definition.model].name + ": ignoring " + definition.name);
+                    continue;
+                }
+                byName.Add(definition.name, definition);
+                byModel.Add(definition.model, definition);
+            }
+            Log.UserInfo("Loaded " + byName.Count + " building definitions");
+        }
+
+        public static BuildingDefinition GetByName(string name)
+        {
+            return (name != null && byName.TryGetValue(name, out BuildingDefinition definition)) ? definition : null;
+        }
+
+        public static BuildingDefinition GetByModel(string model)
+        {
+            return (model != null && byModel.TryGetValue(model, out BuildingDefinition definition)) ? definition : null;
+        }
+    }
+}
