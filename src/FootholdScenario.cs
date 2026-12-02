@@ -5,9 +5,10 @@ using UnityEngine;
 namespace Foothold
 {
     /// <summary>
-    /// Keeps the colonies of a game: saves and loads them, simulates them all the time (also the ones far away),
-    /// and follows Kerbal Konstructs: a static whose model has a building definition becomes a building of the
-    /// colony of its KK group when it's placed, and leaves it when it's removed.
+    /// Keeps the colonies and outposts of a game: saves and loads them, simulates the colonies all the time (also the
+    /// ones far away), and follows Kerbal Konstructs: a static whose model has a building definition becomes a
+    /// building of the colony of its KK group when it's placed, and leaves it when it's removed. Decoration
+    /// (requiresColony = false) outside a colony goes to the outpost of its group instead.
     /// </summary>
     [KSPScenario(ScenarioCreationOptions.AddToAllGames, GameScenes.SPACECENTER, GameScenes.FLIGHT, GameScenes.TRACKSTATION, GameScenes.EDITOR)]
     public class FootholdScenario : ScenarioModule
@@ -15,9 +16,68 @@ namespace Foothold
         public static FootholdScenario Instance { get; private set; }
 
         private readonly Dictionary<string, Colony> colonies = new Dictionary<string, Colony>();
+        private readonly Dictionary<string, Outpost> outposts = new Dictionary<string, Outpost>();
         private float nextUpdate = 0f;
 
         public IEnumerable<Colony> Colonies => colonies.Values;
+        public IEnumerable<Outpost> Outposts => outposts.Values;
+
+        public Outpost GetOutpost(string bodyName, string groupName)
+        {
+            return outposts.TryGetValue(Colony.MakeKey(bodyName, groupName), out Outpost outpost) ? outpost : null;
+        }
+
+        private Outpost GetOrCreateOutpost(string bodyName, string groupName)
+        {
+            Outpost outpost = GetOutpost(bodyName, groupName);
+            if (outpost == null)
+            {
+                outpost = new Outpost { groupName = groupName, bodyName = bodyName };
+                outposts[outpost.Key] = outpost;
+                Log.Normal("New outpost " + outpost.Key);
+            }
+            return outpost;
+        }
+
+
+        /// <summary>
+        /// Levels ground for the KK group's outpost (no colony needed): a square, or a strip such as a dirt runway
+        /// (decoration only, not a launch site). Phase 5: planned here, levelled when engineers finish the work;
+        /// for now it's levelled right away. Returns the work, or null.
+        /// </summary>
+        public TerrainWork AddTerrainWork(TerrainWork work)
+        {
+            if (work == null || string.IsNullOrEmpty(work.groupName))
+            {
+                return null;
+            }
+            Outpost outpost = GetOrCreateOutpost(work.bodyName, work.groupName);
+            outpost.terrainWorks.Add(work);
+            work.Apply();
+            return work;
+        }
+
+        /// <summary>
+        /// Gives the ground of a terrain work back and forgets it
+        /// </summary>
+        public bool RemoveTerrainWork(string id)
+        {
+            foreach (Outpost outpost in outposts.Values)
+            {
+                TerrainWork work = outpost.terrainWorks.Find(w => w.id == id);
+                if (work != null)
+                {
+                    work.Remove();
+                    outpost.terrainWorks.Remove(work);
+                    if (outpost.IsEmpty)
+                    {
+                        outposts.Remove(outpost.Key);
+                    }
+                    return true;
+                }
+            }
+            return false;
+        }
 
         public Colony GetColony(string bodyName, string groupName)
         {
@@ -68,6 +128,10 @@ namespace Foothold
                 ColonySimulation.Advance(colony, now);
                 colony.Save(node.AddNode("COLONY"));
             }
+            foreach (Outpost outpost in outposts.Values)
+            {
+                outpost.Save(node.AddNode("OUTPOST"));
+            }
         }
 
         public override void OnLoad(ConfigNode node)
@@ -83,7 +147,16 @@ namespace Foothold
                 }
                 colonies[colony.Key] = colony;
             }
-            Log.Normal("Loaded " + colonies.Count + " colonies");
+            outposts.Clear();
+            foreach (ConfigNode outpostNode in node.GetNodes("OUTPOST"))
+            {
+                Outpost outpost = Outpost.Load(outpostNode);
+                if (outpost != null)
+                {
+                    outposts[outpost.Key] = outpost;
+                }
+            }
+            Log.Normal("Loaded " + colonies.Count + " colonies and " + outposts.Count + " outposts");
         }
 
 
@@ -116,6 +189,22 @@ namespace Foothold
 
             string bodyName = instance.CelestialBody.name;
             Colony colony = GetColony(bodyName, instance.Group);
+            if (colony == null && !definition.requiresColony)
+            {
+                // decoration without a colony: it belongs to the outpost of its group
+                Outpost outpost = GetOrCreateOutpost(bodyName, instance.Group);
+                if (outpost.GetBuilding(instance.UUID) == null)
+                {
+                    outpost.buildings.Add(new Building
+                    {
+                        uuid = instance.UUID,
+                        definitionName = definition.name,
+                        cell = HexCoord.FromLocal(instance.RelativePosition, FootholdSettings.cellEdge)
+                    });
+                }
+                Log.Normal(outpost.Key + ": " + definition.title + " (outpost)");
+                return;
+            }
             if (colony == null)
             {
                 if (!definition.isCore)
@@ -162,6 +251,18 @@ namespace Foothold
 
         private void OnStaticRemoved(StaticInstance instance)
         {
+            foreach (Outpost outpost in outposts.Values)
+            {
+                if (outpost.buildings.RemoveAll(b => b.uuid == instance.UUID) > 0)
+                {
+                    if (outpost.IsEmpty)
+                    {
+                        outposts.Remove(outpost.Key);
+                    }
+                    return;
+                }
+            }
+
             Colony colony = GetColonyOf(instance.UUID);
             if (colony == null)
             {

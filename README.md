@@ -17,6 +17,7 @@ A KSP 1.12 mod about founding colonies on other worlds: bases built from [Kerbal
 - **Connections:** buildings work when they're connected to a core: their footprints touch, directly or through road and tunnel pieces (one-cell buildings; roads and tunnels count the same).
 - **Resources:** one stock per colony, limited by the storage of its working buildings.
 - **Simulation:** mines, recipes and the colonists' food run all the time, also in the background, and catch up after loading a game. Mines produce by the abundance of the planet's resource map at their spot (the planet must be scanned); the ground never runs out.
+- **Outposts:** terrain work and decoration without a colony, e.g. a dirt runway with lights next to the pyramid. An outpost is a KK group without a core: no stock, no colonists, no simulation. Decoration is a building definition with `requiresColony = false`; levelled ground is a terrain work (a square, or a strip along a heading) made of KK map decals with the flat height map. A runway like this is decoration only, not a launch site.
 - **Buildings** are configs: `FOOTHOLD_BUILDING` nodes map a KK model to a footprint, storage, recipes and mines. See `GameData/Foothold/Buildings/Buildings.cfg`.
 
 ## Building

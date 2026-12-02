@@ -98,6 +98,8 @@ namespace Foothold
         public bool isConnector = false;
         /// <summary>Colonists that can live here</summary>
         public int colonistCapacity = 0;
+        /// <summary>false: decoration (lights, markings, flags) that can stand anywhere, also at an outpost without a colony</summary>
+        public bool requiresColony = true;
 
         public List<ResourceAmount> storage = new List<ResourceAmount>();
         public List<Recipe> recipes = new List<Recipe>();
@@ -121,6 +123,11 @@ namespace Foothold
             node.TryGetValue("isCore", ref definition.isCore);
             node.TryGetValue("isConnector", ref definition.isConnector);
             node.TryGetValue("colonistCapacity", ref definition.colonistCapacity);
+            node.TryGetValue("requiresColony", ref definition.requiresColony);
+            if (definition.isCore)
+            {
+                definition.requiresColony = true;
+            }
 
             definition.storage = ResourceAmount.Load(node, "STORAGE", "amount");
             foreach (ConfigNode recipeNode in node.GetNodes("RECIPE"))
