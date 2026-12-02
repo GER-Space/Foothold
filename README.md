@@ -35,6 +35,8 @@ Every static has the same ground: one mesh (`ground`) for the top, a sloped skir
 - `platforms.py`: `Foothold_Platform_S`, `_M`, `_L`, `_XL` (1, 7, 19, 37 cells): asphalt top with a concrete edge.
 - `roads.py`: `Foothold_Road_S`, one cell. The road shape is the blend mask: straight by default; bend, sharp bend, dead end, Y, branches left and right, crossing and plaza are KK texture presets (`Foothold_Road_Masks.cfg`), chosen per instance in KK's grass editor. Turn the static in 60° steps to point it.
 - `buildings.py`: placeholders on platforms for the buildings in `Buildings.cfg`: `Foothold_Core_M`, `_Habitat_M`, `_Greenhouse_M`, `_Mine_M`, `_Refinery_M`, `_Warehouse_M` (7 cells) and `_Workshop_L` (19 cells), simple shapes with convex colliders. They share the platforms' blend masks.
+- `tunnels.py`: `Foothold_Tunnel_S` (straight), `_Bend_S`, `_Sharp_S` and `_Y_S` (with a domed hub): covered walkways on one cell, ending square to the cell edges. A tunnel's shape is geometry, so each shape is its own model; turn it in 60° steps.
+- `decoration.py`: `Foothold_RunwayLight_S`, `Foothold_TaxiwayLight_S` and `Foothold_Flag_S` (the agency flag through KK's `FlagDecal`), without a platform, for outposts too.
 - `landing_pad.py`: `Foothold_LandingPad_L`, a 19-cell landing pad for moons with yellow markings, glowing edge markers and `launchPos` for a launch site.
 
 ## Building

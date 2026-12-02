@@ -398,7 +398,9 @@ class Static:
 
     def finish(self, title, description, launch_site=False):
         from io_object_mu.export_mu import export_object
-        self.ground_material()
+        has_ground = hasattr(self, "ground")
+        if has_ground:
+            self.ground_material()
         mu = export_object(self.root, os.path.join(self.out, self.name + ".mu"))
         for message in mu.messages:
             print("mu:", message)
@@ -427,15 +429,16 @@ STATIC
 	manufacturer = Foothold
 	title = %(title)s
 	category = Foothold
-	description = %(description)s (%(cells)d cells of the Foothold grid, about %(across)d m across with the skirt.)
+	description = %(description)s%(size)s
 %(site)s	keepConvex = False
 	isSquad = False
 	isHidden = False
 	DefaultFacilityType = None
 %(module)s%(extra)s}
 """ % {"script": os.path.basename(sys.argv[0]), "name": self.name, "title": title, "description": description,
-                "cells": len(self.cells), "across": across, "site": site, "module": self.terrain_module(),
-                "extra": self.cfg_extra})
+                "cells": len(self.cells), "across": across, "site": site, "module": self.terrain_module() if has_ground else "",
+                "extra": self.cfg_extra,
+                "size": " (%d cells of the Foothold grid, about %d m across with the skirt.)" % (len(self.cells), across) if has_ground else ""})
         os.makedirs(os.path.join(HERE, "blend"), exist_ok=True)
         bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, "blend", self.name + ".blend"), check_existing=False)
         print("written:", self.out)
@@ -586,11 +589,14 @@ def _finish_part_mesh(bm, smooth):
 
 
 def _add_part(self, name, color, build, shader="KSP/Diffuse", collider=True, smooth=False):
-    """A building part: build(bm) fills a bmesh. collider: a convex mesh collider of the part's hull."""
+    """A building part: build(bm) fills a bmesh. collider: True a convex mesh collider of the part's hull, "mesh" a
+    mesh collider of the part itself (for shapes a hull would fill in, like a bent tunnel), False none."""
     bm = bmesh.new()
     build(bm)
-    hull_source = bm.copy() if collider else None
+    hull_source = bm.copy() if collider is True else None
     _finish_part_mesh(bm, smooth)
+    if collider == "mesh":
+        mesh_col = bm.copy()
     obj = _mesh_object(name, bm, self.root)
     if not hasattr(self, "_materials"):
         self._materials = {}
@@ -598,7 +604,12 @@ def _add_part(self, name, color, build, shader="KSP/Diffuse", collider=True, smo
     if key not in self._materials:
         self._materials[key] = self.material("%s_%d" % (shader.split("/")[-1].lower(), len(self._materials)), shader, tuple(color) + (1,) * (4 - len(color)))
     obj.data.materials.append(self._materials[key])
-    if collider:
+    if collider == "mesh":
+        col = _mesh_object("col_" + name, mesh_col, self.root)
+        col.muproperties.collider = 'MU_COL_MESH'
+        col.muproperties.isConvex = False
+        col.hide_render = True
+    elif collider:
         bmesh.ops.convex_hull(hull_source, input=hull_source.verts, use_existing_faces=False)
         loose = [v for v in hull_source.verts if not v.link_faces]
         bmesh.ops.delete(hull_source, geom=loose, context='VERTS')
