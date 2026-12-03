@@ -15,6 +15,9 @@ namespace Foothold
     {
         public static FootholdScenario Instance { get; private set; }
 
+        /// <summary>The colonist applicants at the Astronaut Complex (their roster entries; see ColonistRecruitment)</summary>
+        internal List<ConfigNode> colonistApplicants = new List<ConfigNode>();
+
         private readonly Dictionary<string, Colony> colonies = new Dictionary<string, Colony>();
         private readonly Dictionary<string, Outpost> outposts = new Dictionary<string, Outpost>();
         private float nextUpdate = 0f;
@@ -133,6 +136,11 @@ namespace Foothold
             {
                 outpost.Save(node.AddNode("OUTPOST"));
             }
+            ConfigNode applicantsNode = node.AddNode("COLONIST_APPLICANTS");
+            foreach (ConfigNode applicant in colonistApplicants)
+            {
+                applicantsNode.AddNode(applicant);
+            }
         }
 
         public override void OnLoad(ConfigNode node)
@@ -156,6 +164,12 @@ namespace Foothold
                 {
                     outposts[outpost.Key] = outpost;
                 }
+            }
+            colonistApplicants.Clear();
+            ConfigNode applicantsNode = node.GetNode("COLONIST_APPLICANTS");
+            if (applicantsNode != null)
+            {
+                colonistApplicants.AddRange(applicantsNode.GetNodes("CREW"));
             }
             Log.Normal("Loaded " + colonies.Count + " colonies and " + outposts.Count + " outposts");
         }

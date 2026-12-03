@@ -27,6 +27,15 @@ namespace Foothold
         /// <summary>Vessels within this distance (m) of a colony's center can drop colonists off and pick them up.</summary>
         public static double moveInRange = 300d;
 
+        /// <summary>Funds to hire a colonist (0: free). Colonists don't count toward the crew limit.</summary>
+        public static float colonistHireCost = 5000f;
+
+        /// <summary>How many colonist applicants the Astronaut Complex offers.</summary>
+        public static int colonistApplicants = 8;
+
+        /// <summary>Where colonists can be hired; empty: the home world.</summary>
+        public static string colonistHireBody = "";
+
         /// <summary>
         /// Smallest map decal radius (meters) that still shows on the terrain: terrain work smaller than this is a white
         /// shape inside a decal of this size (cull black leaves the rest of the decal alone).
@@ -54,6 +63,9 @@ namespace Foothold
                 node.TryGetValue("strikeAfterDays", ref strikeAfterDays);
                 node.TryGetValue("colonistTrait", ref colonistTrait);
                 node.TryGetValue("moveInRange", ref moveInRange);
+                node.TryGetValue("colonistHireCost", ref colonistHireCost);
+                node.TryGetValue("colonistApplicants", ref colonistApplicants);
+                node.TryGetValue("colonistHireBody", ref colonistHireBody);
                 node.TryGetValue("shipPartsResource", ref shipPartsResource);
                 node.TryGetValue("minDecalRadius", ref minDecalRadius);
             }
