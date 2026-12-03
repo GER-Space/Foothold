@@ -17,13 +17,13 @@
 #   ./build.sh --cleanup-prs                   delete local and GitHub branches of merged pull requests (asks first)
 #   ./build.sh --cleanup-prs --dry-run         only list them
 #
-# KSP folder: --ksp-root, else the KSPRoot environment variable, else the Steam folder below.
+# KSP folder: --ksp-root, else the KSPRoot environment variable, else the folder below.
 
 set -euo pipefail
 
 project="Foothold"
 
-ksp_root="${KSPRoot:-/c/Steam/SteamApps/common/Kerbal Space Program}"
+ksp_root="${KSPRoot:-/c/Git/Kerbal Space Program}"
 configuration="Release"
 no_build=0
 branch=""

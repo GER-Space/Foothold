@@ -14,7 +14,7 @@
     <Deterministic>true</Deterministic>
     <TargetFrameworkProfile />
     <!-- change this if KSP lives somewhere else -->
-    <KSPRoot Condition=" '$(KSPRoot)' == '' ">C:\Steam\SteamApps\common\Kerbal Space Program</KSPRoot>
+    <KSPRoot Condition=" '$(KSPRoot)' == '' ">C:\Git\Kerbal Space Program</KSPRoot>
     <KSPManaged>$(KSPRoot)\KSP_x64_Data\Managed</KSPManaged>
     <!-- KerbalKonstructs.dll is built for x64; KSP runs x64 only, so the architecture mismatch is harmless -->
     <ResolveAssemblyWarnOrErrorOnTargetArchitectureMismatch>None</ResolveAssemblyWarnOrErrorOnTargetArchitectureMismatch>

@@ -53,7 +53,7 @@ Every static has the same ground: one mesh (`ground`) for the top, a sloped skir
 ./build.sh --help
 ```
 
-The KSP folder comes from `--ksp-root`, the `KSPRoot` environment variable, or `C:\Steam\SteamApps\common\Kerbal Space Program`. Kerbal Konstructs must be installed there (the build references its DLL).
+The KSP folder comes from `--ksp-root`, the `KSPRoot` environment variable, or `C:\Git\Kerbal Space Program`. Kerbal Konstructs must be installed there (the build references its DLL).
 
 ## License
 
