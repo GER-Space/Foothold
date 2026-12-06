@@ -92,14 +92,23 @@ namespace Foothold
             foreach (Building building in colony.buildings)
             {
                 BuildingDefinition definition = building.Definition;
-                if (definition == null || definition.isConnector)
+                if (definition == null)
                 {
                     continue;
                 }
-                string state = !building.Works ? (building.connected ? "not built" : "not connected") :
+                string state = definition.isConnector ? (building.connected ? "connected" : "not connected") :
+                    !building.Works ? (building.connected ? "not built" : "not connected") :
                     definition.jobs > 0 ? colony.Workers(building) + "/" + definition.jobs + " workers, " + (colony.Efficiency(building) * 100d).ToString("0") + "%" :
                     definition.colonistCapacity > 0 ? colony.Residents(building) + "/" + definition.colonistCapacity + " residents" : "works";
-                GUILayout.Label("  " + definition.title + ": " + state);
+                GUILayout.BeginHorizontal();
+                GUILayout.Label("  " + definition.title + ": " + state, GUILayout.Width(320));
+                GUI.enabled = !BuildingPlacement.Active;
+                if (GUILayout.Button(new GUIContent("Move", "Open KK's placement editor to move or turn it on the grid"), GUILayout.Width(70)))
+                {
+                    BuildingPlacement.Move(colony, building);
+                }
+                GUI.enabled = true;
+                GUILayout.EndHorizontal();
             }
 
             GUILayout.Label("<b>Stock</b>");

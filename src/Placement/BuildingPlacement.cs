@@ -20,6 +20,8 @@ namespace Foothold
         private static HexGridOverlay grid;
         private static BuildingDefinition placing;
         private static Colony colony;
+        // moving a building that stands already (its static stays when the editor closes without placing)
+        private static bool moving;
 
         /// <summary>Distance between the centres of neighbouring cells: one move step</summary>
         private static float CellStep => FootholdSettings.cellEdge * Mathf.Sqrt(3f);
@@ -59,9 +61,44 @@ namespace Foothold
             }
             placing = definition;
             colony = target;
+            moving = false;
             string groupName = target != null ? target.groupName : NewColonyName(vessel.mainBody);
+            string uuid = API.SpawnObject(definition.model, Options(groupName));
+            if (uuid == null)
+            {
+                placing = null;
+                colony = null;
+                return;
+            }
+            ShowGrid(groupName, vessel.mainBody.name, uuid);
+        }
 
-            PlacementOptions options = new PlacementOptions
+
+        /// <summary>Opens KK's placement editor for a building of the colony, to move or turn it on the grid</summary>
+        public static void Move(Colony target, Building building)
+        {
+            if (Active)
+            {
+                Log.Screen("Already placing a building");
+                return;
+            }
+            placing = building.Definition;
+            colony = target;
+            moving = true;
+            if (placing == null || !API.EditStatic(building.uuid, Options(target.groupName)))
+            {
+                Log.Screen("This building can't be moved here (only buildings placed in this game, not in KK's static editor)");
+                placing = null;
+                colony = null;
+                moving = false;
+                return;
+            }
+            ShowGrid(target.groupName, target.bodyName, building.uuid);
+        }
+
+        private static PlacementOptions Options(string groupName)
+        {
+            return new PlacementOptions
             {
                 groupName = groupName,
                 headingStep = 60f,
@@ -69,21 +106,18 @@ namespace Foothold
                 snapPosition = Snap,
                 onClosed = OnClosed
             };
-            string uuid = API.SpawnObject(definition.model, options);
-            if (uuid == null)
-            {
-                placing = null;
-                colony = null;
-                return;
-            }
-            GroupCenter center = API.GetGroupCenter(groupName, vessel.mainBody.name);
+        }
+
+        private static void ShowGrid(string groupName, string bodyName, string uuid)
+        {
+            GroupCenter center = API.GetGroupCenter(groupName, bodyName);
             if (center?.gameObject == null)
             {
                 Log.UserError("No group center for " + groupName);
                 return;
             }
             grid = new GameObject("Foothold hex grid").AddComponent<HexGridOverlay>();
-            grid.Setup(center, colony, definition, uuid);
+            grid.Setup(center, colony, placing, uuid);
         }
 
 
@@ -102,13 +136,14 @@ namespace Foothold
                 Object.Destroy(grid.gameObject);
                 grid = null;
             }
-            if (!placed && instance != null)
+            if (!placed && instance != null && !moving)
             {
-                // closed without placing: the static goes away again
+                // a new building closed without placing: the static goes away again (a moved one is back in place)
                 API.RemoveStatic(instance.UUID);
             }
             placing = null;
             colony = null;
+            moving = false;
         }
 
 
