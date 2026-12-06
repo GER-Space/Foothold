@@ -89,6 +89,12 @@ namespace Foothold
             scroll = GUILayout.BeginScrollView(scroll, GUILayout.Height(360));
 
             GUILayout.Label("<b>Buildings</b>");
+            if (colony.buildings.Any(b => b.state == BuildingState.UnderConstruction))
+            {
+                List<KeyValuePair<ProtoCrewMember, double>> engineers = Construction.EngineersAt(colony, out int withoutTools);
+                GUILayout.Label("  Engineers at work: " + (engineers.Count == 0 ? "none" : string.Join(", ", engineers.Select(e => e.Key.name + " (" + e.Value.ToString("0.#") + " h/h)"))) +
+                    (withoutTools > 0 ? "   <color=#ff9040>" + withoutTools + " without hammer and drill</color>" : ""));
+            }
             foreach (Building building in colony.buildings)
             {
                 BuildingDefinition definition = building.Definition;
@@ -96,12 +102,25 @@ namespace Foothold
                 {
                     continue;
                 }
-                string state = definition.isConnector ? (building.connected ? "connected" : "not connected") :
-                    !building.Works ? (building.connected ? "not built" : "not connected") :
+                string state = building.state == BuildingState.UnderConstruction ? SiteState(building) :
+                    definition.isConnector ? (building.connected ? "connected" : "not connected") :
+                    !building.Works ? "not connected" :
                     definition.jobs > 0 ? colony.Workers(building) + "/" + definition.jobs + " workers, " + (colony.Efficiency(building) * 100d).ToString("0") + "%" :
                     definition.colonistCapacity > 0 ? colony.Residents(building) + "/" + definition.colonistCapacity + " residents" : "works";
                 GUILayout.BeginHorizontal();
                 GUILayout.Label("  " + definition.title + ": " + state, GUILayout.Width(320));
+                if (building.state == BuildingState.UnderConstruction)
+                {
+                    GUI.enabled = building.MaterialShare < 0.9999d;
+                    if (GUILayout.Button(new GUIContent("Deliver", "Unload the materials it still needs from vessels within range"), GUILayout.Width(70)))
+                    {
+                        Construction.SupplyFromStock(colony, building);
+                        if (Construction.SupplyFromVessels(colony, building) <= 0d)
+                        {
+                            Log.Screen("No vessel within range carries what the site needs");
+                        }
+                    }
+                }
                 GUI.enabled = !BuildingPlacement.Active;
                 if (GUILayout.Button(new GUIContent("Move", "Open KK's placement editor to move or turn it on the grid"), GUILayout.Width(70)))
                 {
@@ -201,6 +220,15 @@ namespace Foothold
                 GUI.enabled = true;
                 GUILayout.EndHorizontal();
             }
+        }
+
+        /// <summary>A construction site's progress: materials and engineer hours</summary>
+        private static string SiteState(Building site)
+        {
+            BuildingDefinition definition = site.Definition;
+            List<string> parts = definition.buildCost.Select(c => (c.amount - site.StillNeeded(c)).ToString("0") + "/" + c.amount.ToString("0") + " " + c.resource).ToList();
+            parts.Add(site.workDone.ToString("0.0") + "/" + definition.buildHours.ToString("0.#") + " h");
+            return "<color=#ffd040>site</color> " + string.Join(", ", parts) + (site.connected ? "" : ", <color=#ff9040>not connected</color>");
         }
 
         private static string DaysLeft(Colony colony, LifeSupport.Need need)

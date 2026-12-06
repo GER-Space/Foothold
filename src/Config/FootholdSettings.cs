@@ -1,3 +1,4 @@
+using System.Linq;
 namespace Foothold
 {
     /// <summary>
@@ -26,6 +27,15 @@ namespace Foothold
 
         /// <summary>Vessels within this distance (m) of a colony's center can drop colonists off and pick them up.</summary>
         public static double moveInRange = 300d;
+
+        /// <summary>The default construction material (when a building config has no COST)</summary>
+        public static string constructionResource = "MaterialKits";
+
+        /// <summary>The inventory parts an engineer on EVA must carry to build</summary>
+        public static string[] buildTools = { "Foothold_Hammer", "Foothold_Drill" };
+
+        /// <summary>Work per hour of an engineer: 1 + this × experience level</summary>
+        public static double engineerLevelBonus = 0.5d;
 
         /// <summary>Funds to hire a colonist (0: free). Colonists don't count toward the crew limit.</summary>
         public static float colonistHireCost = 5000f;
@@ -64,6 +74,13 @@ namespace Foothold
                 node.TryGetValue("colonistTrait", ref colonistTrait);
                 node.TryGetValue("moveInRange", ref moveInRange);
                 node.TryGetValue("colonistHireCost", ref colonistHireCost);
+                node.TryGetValue("constructionResource", ref constructionResource);
+                node.TryGetValue("engineerLevelBonus", ref engineerLevelBonus);
+                string tools = node.GetValue("buildTools");
+                if (!string.IsNullOrEmpty(tools))
+                {
+                    buildTools = tools.Split(new[] { ',' }, System.StringSplitOptions.RemoveEmptyEntries).Select(t => t.Trim()).ToArray();
+                }
                 node.TryGetValue("colonistApplicants", ref colonistApplicants);
                 node.TryGetValue("colonistHireBody", ref colonistHireBody);
                 node.TryGetValue("shipPartsResource", ref shipPartsResource);

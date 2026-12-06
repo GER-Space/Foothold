@@ -18,6 +18,9 @@ namespace Foothold
         /// <summary>The colonist applicants at the Astronaut Complex (their roster entries; see ColonistRecruitment)</summary>
         internal List<ConfigNode> colonistApplicants = new List<ConfigNode>();
 
+        /// <summary>Statics spawned from the build list: they become construction sites once placed (not saved)</summary>
+        internal HashSet<string> pendingConstruction = new HashSet<string>();
+
         private readonly Dictionary<string, Colony> colonies = new Dictionary<string, Colony>();
         private readonly Dictionary<string, Outpost> outposts = new Dictionary<string, Outpost>();
         private float nextUpdate = 0f;
@@ -241,6 +244,12 @@ namespace Foothold
             if (building == null)
             {
                 building = new Building { uuid = instance.UUID, definitionName = definition.name };
+                // placed in the game (Foothold's build list): a construction site; placed in KK's static editor: done
+                if (pendingConstruction.Remove(instance.UUID) && definition.NeedsConstruction)
+                {
+                    building.state = BuildingState.UnderConstruction;
+                    Log.Screen(definition.title + ": construction site. It needs " + Construction.Describe(definition) + ".");
+                }
                 colony.buildings.Add(building);
             }
             building.UpdatePlace(instance);

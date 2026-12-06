@@ -112,6 +112,14 @@ namespace Foothold
         public bool requiresColony = true;
 
         public List<ResourceAmount> storage = new List<ResourceAmount>();
+
+        /// <summary>Materials a construction site needs (COST nodes); default: MaterialKits by size</summary>
+        public List<ResourceAmount> buildCost = new List<ResourceAmount>();
+        /// <summary>Engineer hours to build it (a level 0 engineer; higher levels work faster); default by size</summary>
+        public double buildHours = 0d;
+
+        /// <summary>Built by engineers (has materials or hours); otherwise finished when placed</summary>
+        public bool NeedsConstruction => buildHours > 0d || buildCost.Count > 0;
         public List<Recipe> recipes = new List<Recipe>();
         public List<Mine> mines = new List<Mine>();
 
@@ -144,6 +152,17 @@ namespace Foothold
             }
 
             definition.storage = ResourceAmount.Load(node, "STORAGE", "amount");
+            definition.buildCost = ResourceAmount.Load(node, "COST", "amount");
+            int cells = HexCoord.DiskSize(definition.radius);
+            if (!node.TryGetValue("buildHours", ref definition.buildHours))
+            {
+                // decoration needs no construction; everything else 3 engineer hours per cell
+                definition.buildHours = definition.requiresColony ? 3d * cells : 0d;
+            }
+            if (!node.HasNode("COST") && definition.requiresColony)
+            {
+                definition.buildCost.Add(new ResourceAmount(FootholdSettings.constructionResource, 40d * cells));
+            }
             foreach (ConfigNode recipeNode in node.GetNodes("RECIPE"))
             {
                 definition.recipes.Add(Recipe.Load(recipeNode));

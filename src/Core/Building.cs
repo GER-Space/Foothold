@@ -1,10 +1,11 @@
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Foothold
 {
     public enum BuildingState
     {
-        /// <summary>Placed, waiting for engineers and materials (construction comes in phase 5)</summary>
+        /// <summary>A construction site: waiting for its materials and engineer hours</summary>
         UnderConstruction,
         /// <summary>Built: works when it's connected to the colony's core</summary>
         Active
@@ -29,9 +30,55 @@ namespace Foothold
         /// <summary>Connected to a core (recalculated, not saved)</summary>
         public bool connected = false;
 
+        /// <summary>Construction site: materials delivered so far</summary>
+        public Dictionary<string, double> delivered = new Dictionary<string, double>();
+        /// <summary>Construction site: engineer hours done so far</summary>
+        public double workDone = 0d;
+
         public BuildingDefinition Definition => BuildingDatabase.GetByName(definitionName);
 
-        /// <summary>Built and connected: produces, stores and houses colonists</summary>
+        /// <summary>How much of a material the construction site still needs</summary>
+        public double StillNeeded(ResourceAmount cost)
+        {
+            delivered.TryGetValue(cost.resource, out double have);
+            return System.Math.Max(0d, cost.amount - have);
+        }
+
+        /// <summary>Share of the materials delivered, 0..1 (the work can't get ahead of it)</summary>
+        public double MaterialShare
+        {
+            get
+            {
+                BuildingDefinition definition = Definition;
+                if (definition == null || definition.buildCost.Count == 0)
+                {
+                    return 1d;
+                }
+                double needed = definition.buildCost.Sum(c => c.amount);
+                double have = definition.buildCost.Sum(c => c.amount - StillNeeded(c));
+                return needed > 0d ? have / needed : 1d;
+            }
+        }
+
+        /// <summary>Engineer hours that can be done now: up to the share of materials delivered</summary>
+        public double WorkPossible
+        {
+            get
+            {
+                BuildingDefinition definition = Definition;
+                return definition == null ? 0d : definition.buildHours * MaterialShare - workDone;
+            }
+        }
+
+        public bool ConstructionDone
+        {
+            get
+            {
+                BuildingDefinition definition = Definition;
+                return definition != null && MaterialShare >= 0.9999d && workDone >= definition.buildHours - 1e-6;
+            }
+        }
+
         /// <summary>
         /// The building's cell (and, for mines, the abundance at its spot) from where its static is now. KK fires
         /// OnStaticPlaced when a static is spawned, before it is moved into place, so this is read again whenever
@@ -77,6 +124,16 @@ namespace Foothold
             node.AddValue("definition", definitionName);
             node.AddValue("cell", cell.ToString());
             node.AddValue("state", state.ToString());
+            if (state == BuildingState.UnderConstruction)
+            {
+                node.AddValue("workDone", workDone.ToString("R", System.Globalization.CultureInfo.InvariantCulture));
+                foreach (KeyValuePair<string, double> pair in delivered)
+                {
+                    ConfigNode deliveredNode = node.AddNode("DELIVERED");
+                    deliveredNode.AddValue("resource", pair.Key);
+                    deliveredNode.AddValue("amount", pair.Value.ToString("R", System.Globalization.CultureInfo.InvariantCulture));
+                }
+            }
             foreach (KeyValuePair<string, double> pair in abundance)
             {
                 ConfigNode abundanceNode = node.AddNode("ABUNDANCE");
@@ -98,6 +155,16 @@ namespace Foothold
             }
             HexCoord.TryParse(node.GetValue("cell"), out building.cell);
             node.TryGetEnum("state", ref building.state, BuildingState.Active);
+            node.TryGetValue("workDone", ref building.workDone);
+            foreach (ConfigNode deliveredNode in node.GetNodes("DELIVERED"))
+            {
+                string resource = deliveredNode.GetValue("resource");
+                double amount = 0d;
+                if (!string.IsNullOrEmpty(resource) && deliveredNode.TryGetValue("amount", ref amount))
+                {
+                    building.delivered[resource] = amount;
+                }
+            }
             foreach (ConfigNode abundanceNode in node.GetNodes("ABUNDANCE"))
             {
                 string resource = abundanceNode.GetValue("resource");

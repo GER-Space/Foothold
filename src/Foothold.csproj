@@ -89,6 +89,7 @@
     <Compile Include="Config\FootholdSettings.cs" />
     <Compile Include="Core\Building.cs" />
     <Compile Include="Core\Colonist.cs" />
+    <Compile Include="Core\Construction.cs" />
     <Compile Include="Core\ColonistTransfer.cs" />
     <Compile Include="Core\Colony.cs" />
     <Compile Include="Core\ResourceLedger.cs" />

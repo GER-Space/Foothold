@@ -78,6 +78,7 @@ namespace Foothold
                 colony = null;
                 return;
             }
+            FootholdScenario.Instance.pendingConstruction.Add(uuid);
             ShowGrid(groupName, vessel.mainBody.name, uuid);
         }
 
