@@ -113,7 +113,7 @@ namespace Foothold
             GroupCenter center = API.GetGroupCenter(groupName, bodyName);
             if (center?.gameObject == null)
             {
-                Log.UserError("No group center for " + groupName);
+                Log.UserWarning("No group center for " + groupName);
                 return;
             }
             grid = new GameObject("Foothold hex grid").AddComponent<HexGridOverlay>();
@@ -262,7 +262,7 @@ namespace Foothold
             {
                 return;
             }
-            HexCoord cell = HexCoord.FromLocal(instance.transform.localPosition, FootholdSettings.cellEdge);
+            HexCoord cell = HexCoord.FromLocal(instance.gameObject.transform.localPosition, FootholdSettings.cellEdge);
             if (cell != lastCell)
             {
                 lastCell = cell;
