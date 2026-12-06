@@ -67,6 +67,7 @@ namespace Foothold
             {
                 GUILayout.Label("No colony within " + FootholdSettings.moveInRange.ToString("0") + " m of a landed vessel.");
                 GUILayout.Label("Life support: " + LifeSupport.ProfileName);
+                DrawBuildList(null, vessel);
                 GUI.DragWindow();
                 return;
             }
@@ -134,6 +135,8 @@ namespace Foothold
                 GUILayout.EndHorizontal();
             }
 
+            DrawBuildList(colony, vessel);
+
             List<ProtoCrewMember> aboard = vessel.GetVesselCrew();
             if (aboard.Count > 0)
             {
@@ -154,6 +157,41 @@ namespace Foothold
             }
             GUILayout.EndScrollView();
             GUI.DragWindow();
+        }
+
+        /// <summary>
+        /// The buildings that can be placed here: in a colony everything but a second core; without one, core
+        /// buildings (a new colony) and decoration that needs no colony
+        /// </summary>
+        private void DrawBuildList(Colony colony, Vessel vessel)
+        {
+            GUILayout.Label(colony == null ? "<b>Found a colony</b>" : "<b>Build</b>");
+            if (BuildingPlacement.Active)
+            {
+                GUILayout.Label("  Placing a building: move it with W/A/S/D or the gizmo, turn it with Q/E, then \"Place here\".");
+                return;
+            }
+            foreach (BuildingDefinition definition in BuildingDatabase.All.OrderBy(d => !d.isCore).ThenBy(d => d.title))
+            {
+                if (colony == null && !definition.isCore && definition.requiresColony)
+                {
+                    continue;
+                }
+                string reason = BuildingPlacement.CannotPlace(definition, colony, vessel);
+                if (colony != null && definition.isCore && reason != null)
+                {
+                    continue;
+                }
+                GUILayout.BeginHorizontal();
+                GUILayout.Label("  " + definition.title + " (" + HexCoord.DiskSize(definition.radius) + (definition.radius == 0 ? " cell)" : " cells)"), GUILayout.Width(250));
+                GUI.enabled = reason == null;
+                if (GUILayout.Button("Place", GUILayout.Width(80)))
+                {
+                    BuildingPlacement.Start(definition, colony, vessel);
+                }
+                GUI.enabled = true;
+                GUILayout.EndHorizontal();
+            }
         }
 
         private static string DaysLeft(Colony colony, LifeSupport.Need need)

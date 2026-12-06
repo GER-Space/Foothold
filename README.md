@@ -7,7 +7,7 @@ A KSP 1.12 mod about founding colonies on other worlds: bases built from [Kerbal
 ## Requirements
 
 - KSP 1.12.x
-- Kerbal Konstructs, `Dev` branch or newer (uses `API.OnStaticPlaced`, `API.OnStaticRemoved`, `API.GetSpaceCenterBody`, the public `StaticInstance.model`)
+- Kerbal Konstructs, `Dev` branch or newer (uses `API.OnStaticPlaced`, `API.OnStaticRemoved`, `API.GetSpaceCenterBody`, `API.SpawnObject` with `PlacementOptions`, the public `StaticInstance.model`)
 - Harmony (HarmonyKSP, already needed by Kerbal Konstructs)
 - Community Resource Pack (the resources of the example buildings)
 
@@ -23,6 +23,7 @@ A KSP 1.12 mod about founding colonies on other worlds: bases built from [Kerbal
 - **Hiring colonists:** colonists are not among the normal applicants. The Astronaut Complex offers its own colonist applicants (`colonistApplicants`, 8) for `colonistHireCost` funds each (5,000; 0 makes them free). They don't count toward the crew limit and don't raise the price of astronauts. Only at the Astronaut Complex of the home world (`colonistHireBody`), not at off-world Space Centers. They are in a Colonists tab next to Applicants, where Next Hire shows the colonist price.
 - **Workers:** buildings with `jobs` produce by their share of workers (none: nothing). Buildings without jobs (core, warehouse, roads) run on their own.
 - **Food:** colonists eat half rations of what the installed life support mod uses (`LifeSupport.cfg`: USI-LS Supplies, TAC-LS Food and Water, Snacks), or built-in Food without one; never oxygen. Building configs use `@food` and `@water`, counted in rations, so one config fits every mod. Hungry for longer than `strikeAfterDays` (3), the workers strike: only buildings that make food keep working, until there's food again. Nobody dies or leaves. When a colony's last building is removed, its colonists return to the astronaut complex.
+- **Placing buildings:** in the test window's Build list (or Found a colony, with core buildings, where there is no colony yet). The building opens in KK's placement editor: it snaps to the centre of a hex cell, turns in 60° steps (Q/E) and moves one cell per key press (W/A/S/D) or with the gizmo. A hex grid lies on the ground meanwhile: the colony's buildings grey, the new building green where it can go, red where it overlaps or isn't next to the colony. A new colony gets its own KK group. Closing the editor without placing removes the static. Construction (engineers, materials, build time) follows; for now a placed building is finished at once.
 - **Test window (flight):** the Foothold toolbar button shows the colony within range of the active vessel: beds, jobs, food, buildings, stock (unload and load resources), colonists (move in, move out).
 - **Buildings** are configs: `FOOTHOLD_BUILDING` nodes map a KK model to a footprint, storage, recipes and mines. See `GameData/Foothold/Buildings/Buildings.cfg`.
 

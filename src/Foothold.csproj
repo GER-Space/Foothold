@@ -98,6 +98,7 @@
     <Compile Include="Grid\HexCoord.cs" />
     <Compile Include="LifeSupport\LifeSupport.cs" />
     <Compile Include="Log.cs" />
+    <Compile Include="Placement\BuildingPlacement.cs" />
     <Compile Include="Recruitment\AstronautComplexColonists.cs" />
     <Compile Include="Recruitment\ColonistRecruitment.cs" />
     <Compile Include="Recruitment\CrewCountPatch.cs" />
