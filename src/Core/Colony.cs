@@ -144,6 +144,15 @@ namespace Foothold
         /// </summary>
         public void Refresh()
         {
+            // where the statics are now (moved in KK's editor since they were placed)
+            foreach (Building building in buildings)
+            {
+                KerbalKonstructs.Core.StaticInstance instance = KerbalKonstructs.API.getStaticInstanceByUUID(building.uuid);
+                if (instance != null)
+                {
+                    building.UpdatePlace(instance);
+                }
+            }
             Connectivity.Update(this);
 
             Dictionary<string, double> capacities = new Dictionary<string, double>();

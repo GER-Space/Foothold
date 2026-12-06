@@ -17,6 +17,7 @@ namespace Foothold
         private bool visible = false;
         private Rect window = new Rect(320, 120, 420, 200);
         private Vector2 scroll;
+        private float nextRefresh = 0f;
         private readonly int windowId = "Foothold.ColonyWindow".GetHashCode();
 
         private void Start()
@@ -70,6 +71,12 @@ namespace Foothold
                 return;
             }
             ColonySimulation.Advance(colony, Planetarium.GetUniversalTime());
+            if (Time.unscaledTime > nextRefresh)
+            {
+                // statics moved in KK's editor, buildings finished or removed
+                nextRefresh = Time.unscaledTime + 2f;
+                colony.Refresh();
+            }
 
             GUILayout.Label("<b>" + colony.groupName + "</b> on " + colony.bodyName + (colony.OnStrike ? "  <color=#ff6040>ON STRIKE</color>" : ""));
             GUILayout.Label("Beds: " + colony.colonists.Count(c => c.home != null) + " / " + colony.ColonistCapacity +

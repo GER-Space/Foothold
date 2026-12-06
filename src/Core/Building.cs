@@ -32,6 +32,33 @@ namespace Foothold
         public BuildingDefinition Definition => BuildingDatabase.GetByName(definitionName);
 
         /// <summary>Built and connected: produces, stores and houses colonists</summary>
+        /// <summary>
+        /// The building's cell (and, for mines, the abundance at its spot) from where its static is now. KK fires
+        /// OnStaticPlaced when a static is spawned, before it is moved into place, so this is read again whenever
+        /// the colony refreshes. Returns true when the cell changed.
+        /// </summary>
+        public bool UpdatePlace(KerbalKonstructs.Core.StaticInstance instance)
+        {
+            HexCoord newCell = HexCoord.FromLocal(instance.RelativePosition, FootholdSettings.cellEdge);
+            bool changed = !newCell.Equals(cell) || abundance.Count == 0;
+            cell = newCell;
+            BuildingDefinition definition = Definition;
+            if (changed && definition != null && definition.mines.Count > 0 && instance.CelestialBody != null)
+            {
+                // the ground never runs out: the abundance is read once per spot
+                abundance.Clear();
+                CelestialBody body = instance.CelestialBody;
+                UnityEngine.Vector3 position = instance.position;
+                double latitude = body.GetLatitude(position);
+                double longitude = body.GetLongitude(position);
+                foreach (Mine mine in definition.mines)
+                {
+                    abundance[mine.resource] = ResourceScan.Abundance(body, latitude, longitude, mine.resource);
+                }
+            }
+            return changed;
+        }
+
         public bool Works => connected && state == BuildingState.Active && Definition != null;
 
         /// <summary>The cells the building covers</summary>

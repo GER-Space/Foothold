@@ -243,21 +243,7 @@ namespace Foothold
                 building = new Building { uuid = instance.UUID, definitionName = definition.name };
                 colony.buildings.Add(building);
             }
-            building.cell = HexCoord.FromLocal(instance.RelativePosition, FootholdSettings.cellEdge);
-
-            // mines: the abundance at the spot, read once (the ground never runs out)
-            building.abundance.Clear();
-            if (definition.mines.Count > 0)
-            {
-                CelestialBody body = instance.CelestialBody;
-                Vector3 position = instance.position;
-                double latitude = body.GetLatitude(position);
-                double longitude = body.GetLongitude(position);
-                foreach (Mine mine in definition.mines)
-                {
-                    building.abundance[mine.resource] = ResourceScan.Abundance(body, latitude, longitude, mine.resource);
-                }
-            }
+            building.UpdatePlace(instance);
 
             colony.Refresh();
             Log.Normal(colony.Key + ": " + definition.title + " at " + building.cell + (building.connected ? " (connected)" : " (not connected)"));

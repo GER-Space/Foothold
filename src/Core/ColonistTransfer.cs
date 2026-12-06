@@ -14,7 +14,10 @@ namespace Foothold
         /// <summary>The colony within range of a landed vessel, or null</summary>
         public static Colony ColonyInRange(Vessel vessel)
         {
-            if (vessel == null || !vessel.LandedOrSplashed || FootholdScenario.Instance == null)
+            // landed, splashed, or standing on a launch site (PRELAUNCH: a vessel or kerbal that hasn't moved since it
+            // was put there)
+            if (vessel == null || FootholdScenario.Instance == null ||
+                (!vessel.LandedOrSplashed && vessel.situation != Vessel.Situations.PRELAUNCH))
             {
                 return null;
             }
