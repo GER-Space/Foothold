@@ -22,6 +22,9 @@ namespace Foothold
         private static Colony colony;
         // moving a building that stands already (its static stays when the editor closes without placing)
         private static bool moving;
+        // height above the ground the building keeps from cell to cell (NaN: take it from where it is first)
+        private static double heightAboveGround = double.NaN;
+        private static HexCoord? lastSnapCell;
 
         /// <summary>Distance between the centres of neighbouring cells: one move step</summary>
         private static float CellStep => FootholdSettings.cellEdge * Mathf.Sqrt(3f);
@@ -62,8 +65,13 @@ namespace Foothold
             placing = definition;
             colony = target;
             moving = false;
+            lastSnapCell = null;
+            // more buildings: at the colony's center, as high above the ground as its core (or first building)
+            heightAboveGround = target != null ? ReferenceHeight(target) : double.NaN;
             string groupName = target != null ? target.groupName : NewColonyName(vessel.mainBody);
-            string uuid = API.SpawnObject(definition.model, Options(groupName));
+            PlacementOptions options = Options(groupName);
+            options.spawnAtGroupCenter = target != null;
+            string uuid = API.SpawnObject(definition.model, options);
             if (uuid == null)
             {
                 placing = null;
@@ -85,6 +93,8 @@ namespace Foothold
             placing = building.Definition;
             colony = target;
             moving = true;
+            lastSnapCell = null;
+            heightAboveGround = double.NaN;
             if (placing == null || !API.EditStatic(building.uuid, Options(target.groupName)))
             {
                 Log.Screen("This building can't be moved here (only buildings placed in this game, not in KK's static editor)");
@@ -121,11 +131,52 @@ namespace Foothold
         }
 
 
-        /// <summary>The centre of the cell under the position (group-local), at the same height</summary>
+        /// <summary>
+        /// The centre of the cell under the position (group-local), the same height above the ground in every cell.
+        /// Raised or lowered in KK's editor (same cell), the new height is kept from then on.
+        /// </summary>
         private static Vector3 Snap(StaticInstance instance, Vector3 local)
         {
-            Vector3 center = HexCoord.FromLocal(local, FootholdSettings.cellEdge).ToLocal(FootholdSettings.cellEdge);
-            return new Vector3(center.x, local.y, center.z);
+            HexCoord cell = HexCoord.FromLocal(local, FootholdSettings.cellEdge);
+            Vector3 center = cell.ToLocal(FootholdSettings.cellEdge);
+            Transform frame = instance.gameObject.transform.parent;
+            if (frame == null)
+            {
+                return new Vector3(center.x, local.y, center.z);
+            }
+            float ground = GroundHeight(instance.CelestialBody, frame, center);
+            if (double.IsNaN(heightAboveGround) || lastSnapCell == cell)
+            {
+                heightAboveGround = local.y - ground;
+            }
+            lastSnapCell = cell;
+            return new Vector3(center.x, ground + (float)heightAboveGround, center.z);
+        }
+
+        /// <summary>The terrain's height under a group-local point, in the group's frame</summary>
+        private static float GroundHeight(CelestialBody body, Transform frame, Vector3 local)
+        {
+            Vector3d world = frame.TransformPoint(new Vector3(local.x, 0f, local.z));
+            double latitude = body.GetLatitude(world);
+            double longitude = body.GetLongitude(world);
+            double terrain = body.TerrainAltitude(latitude, longitude, true);
+            return frame.InverseTransformPoint(body.GetWorldSurfacePosition(latitude, longitude, terrain)).y;
+        }
+
+        /// <summary>How high above the ground the colony's core (or first building) stands</summary>
+        private static double ReferenceHeight(Colony target)
+        {
+            Building reference = target.buildings.FirstOrDefault(b => b.Definition?.isCore == true) ?? target.buildings.FirstOrDefault();
+            StaticInstance instance = reference != null ? API.getStaticInstanceByUUID(reference.uuid) : null;
+            if (instance?.gameObject == null || instance.CelestialBody == null)
+            {
+                return double.NaN;
+            }
+            CelestialBody body = instance.CelestialBody;
+            Vector3d world = instance.gameObject.transform.position;
+            double latitude = body.GetLatitude(world);
+            double longitude = body.GetLongitude(world);
+            return body.GetAltitude(world) - body.TerrainAltitude(latitude, longitude, true);
         }
 
 
