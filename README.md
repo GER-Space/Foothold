@@ -9,6 +9,7 @@ A KSP 1.12 mod about founding colonies on other worlds: bases built from [Kerbal
 - KSP 1.12.x
 - Kerbal Konstructs, `Dev` branch or newer (uses `API.OnStaticPlaced`, `API.OnStaticRemoved`, `API.GetSpaceCenterBody`, `API.SpawnObject` with `PlacementOptions`, the public `StaticInstance.model`)
 - Harmony (HarmonyKSP, already needed by Kerbal Konstructs)
+- ModuleManager (the Food Crate holds the life support mod's food)
 - Community Resource Pack (the resources of the example buildings)
 
 ## How it works
@@ -25,6 +26,7 @@ A KSP 1.12 mod about founding colonies on other worlds: bases built from [Kerbal
 - **Food:** colonists eat half rations of what the installed life support mod uses (`LifeSupport.cfg`: USI-LS Supplies, TAC-LS Food and Water, Snacks), or built-in Food without one; never oxygen. Building configs use `@food` and `@water`, counted in rations, so one config fits every mod. Hungry for longer than `strikeAfterDays` (3), the workers strike: only buildings that make food keep working, until there's food again. Nobody dies or leaves. When a colony's last building is removed, its colonists return to the astronaut complex.
 - **Placing buildings:** in the test window's Build list (or Found a colony, with core buildings, where there is no colony yet). The building opens in KK's placement editor: it snaps to the centre of a hex cell, turns in 60° steps (Q/E) and moves one cell per key press (W/A/S/D) or with the gizmo. A hex grid lies on the ground meanwhile: the colony's buildings grey, the new building green where it can go, red where it overlaps or isn't next to the colony. A new colony gets its own KK group. Closing the editor without placing removes the static. A placed building is a construction site (see Construction).
 - **Construction:** a site needs its materials (`COST` in `Buildings.cfg`, default 40 MaterialKits per cell) and engineer hours (`buildHours`, default 3 per cell). Materials come from the colony's stock, or the site's Deliver button unloads them from vessels within range. Engineers on EVA within range (300 m) carrying a Construction Hammer and Drill (inventory parts) build it: 1 + 0.5 × level hours per hour, also in time warp; the work can't get ahead of the materials, and a site must be connected to the colony (a core always is). Buildings placed in KK's own static editor are finished at once.
+- **Crates:** 1.25 m Food Crate (400 Food; with USI-LS Supplies, Snacks, or TAC-LS Food and Water), Material Kit Crate (600 MaterialKits) and Ship Parts Crate (600 RocketParts), in the Payload category, so no other mod is needed for containers.
 - **Test window (flight):** the Foothold toolbar button shows the colony within range of the active vessel: beds, jobs, food, buildings, stock (unload and load resources), colonists (move in, move out).
 - **Buildings** are configs: `FOOTHOLD_BUILDING` nodes map a KK model to a footprint, storage, recipes and mines. See `GameData/Foothold/Buildings/Buildings.cfg`.
 
