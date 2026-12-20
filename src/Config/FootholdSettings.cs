@@ -78,6 +78,13 @@ namespace Foothold
         /// <summary>Recycling a vessel at a colony gives back this share of the ship parts its dry mass is worth</summary>
         public static double recycleFactor = 0.5d;
 
+        /// <summary>
+        /// Recycling in a hangar with room for the vessel: this much more of the ship parts (added to recycleFactor),
+        /// taken apart over time: recycleHoursPerTon hours per ton of dry mass at full staff
+        /// </summary>
+        public static double hangarRecycleBonus = 0.25d;
+        public static double recycleHoursPerTon = 2d;
+
         private static bool loaded = false;
 
         internal static void Load()
@@ -116,6 +123,8 @@ namespace Foothold
                 node.TryGetValue("shipPartsPerTon", ref shipPartsPerTon);
                 node.TryGetValue("freeLaunchResources", ref freeLaunchResources);
                 node.TryGetValue("recycleFactor", ref recycleFactor);
+                node.TryGetValue("hangarRecycleBonus", ref hangarRecycleBonus);
+                node.TryGetValue("recycleHoursPerTon", ref recycleHoursPerTon);
                 node.TryGetValue("minDecalRadius", ref minDecalRadius);
                 node.TryGetValue("slabDecalSink", ref slabDecalSink);
                 node.TryGetValue("slabDecalMargin", ref slabDecalMargin);

@@ -31,7 +31,7 @@ namespace Foothold
         public static Dictionary<string, double> Yield(Vessel vessel)
         {
             Dictionary<string, double> yield = new Dictionary<string, double>();
-            double dryMass = vessel.parts.Sum(p => (double)p.mass);
+            double dryMass = DryMass(vessel);
             yield[FootholdSettings.shipPartsResource] = Math.Floor(dryMass * FootholdSettings.shipPartsPerTon * FootholdSettings.recycleFactor);
             HashSet<string> free = new HashSet<string>(FootholdSettings.freeLaunchResources.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Select(r => r.Trim()));
             foreach (Part part in vessel.parts)
@@ -49,22 +49,98 @@ namespace Foothold
             return yield;
         }
 
-        /// <summary>Why a vessel can't be recycled now, or null</summary>
-        public static string CannotRecycle(Colony colony, Vessel vessel)
+        public static double DryMass(Vessel vessel) => vessel.parts.Sum(p => (double)p.mass);
+
+        /// <summary>Why a vessel can't be recycled now, either way, or null</summary>
+        public static string CannotMove(Vessel vessel)
         {
             if (vessel.GetCrewCount() > 0)
             {
                 return "crew aboard: move them into the colony or another vessel";
-            }
-            if (!colony.buildings.Any(b => b.Works && b.Definition.buildsVessels && (b.Definition.jobs <= 0 || colony.Workers(b) > 0)))
-            {
-                return "needs a working Construction Workshop with workers";
             }
             if (vessel == FlightGlobals.ActiveVessel && OtherVessel(vessel) == null)
             {
                 return "no other vessel nearby to switch to";
             }
             return null;
+        }
+
+        /// <summary>Why a vessel can't be recycled at once (by the workshop, at recycleFactor), or null</summary>
+        public static string CannotRecycle(Colony colony, Vessel vessel)
+        {
+            return CannotMove(vessel) ?? (colony.buildings.Any(b => b.Works && b.Definition.buildsVessels && (b.Definition.jobs <= 0 || colony.Workers(b) > 0))
+                ? null : "needs a working Construction Workshop with workers");
+        }
+
+        /// <summary>A working hangar that is free and has room for the vessel, or null</summary>
+        public static Building HangarFor(Colony colony, Vessel vessel)
+        {
+            double dryMass = DryMass(vessel);
+            return colony.buildings.FirstOrDefault(b => b.Works && b.disassembly == null && b.Definition.recycleMassCapacity >= dryMass);
+        }
+
+        /// <summary>Why no hangar can take a vessel apart, or null</summary>
+        public static string CannotRecycleInHangar(Colony colony, Vessel vessel)
+        {
+            string reason = CannotMove(vessel);
+            if (reason != null)
+            {
+                return reason;
+            }
+            List<Building> hangars = colony.buildings.Where(b => b.Works && b.Definition.recycleMassCapacity > 0d).ToList();
+            if (hangars.Count == 0)
+            {
+                return "no working hangar";
+            }
+            if (HangarFor(colony, vessel) == null)
+            {
+                return hangars.Any(b => b.disassembly == null) ? "too heavy for the hangar (" + DryMass(vessel).ToString("0.#") + " t)" : "the hangar is busy";
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Moves a vessel into a hangar to be taken apart: fuel and cargo go into the stock at once, the dry mass
+        /// becomes ship parts at recycleFactor + hangarRecycleBonus as the hangar's workers take it apart
+        /// </summary>
+        public static bool RecycleInHangar(Colony colony, Vessel vessel)
+        {
+            string reason = CannotRecycleInHangar(colony, vessel);
+            if (reason != null)
+            {
+                Log.Screen(vessel.vesselName + " can't go into the hangar: " + reason);
+                return false;
+            }
+            Building hangar = HangarFor(colony, vessel);
+            ColonySimulation.Advance(colony, Planetarium.GetUniversalTime());
+            Dictionary<string, double> yield = Yield(vessel);
+            yield.Remove(FootholdSettings.shipPartsResource);
+            foreach (KeyValuePair<string, double> item in yield)
+            {
+                colony.resources.Add(item.Key, item.Value);
+            }
+            double dryMass = DryMass(vessel);
+            hangar.disassembly = new Disassembly
+            {
+                vesselName = vessel.vesselName,
+                dryMass = dryMass,
+                partsTotal = Math.Floor(dryMass * FootholdSettings.shipPartsPerTon * (FootholdSettings.recycleFactor + FootholdSettings.hangarRecycleBonus)),
+                hoursNeeded = Math.Max(0.1d, dryMass * FootholdSettings.recycleHoursPerTon)
+            };
+            Remove(vessel);
+            Log.Screen(hangar.disassembly.vesselName + " moved into the " + hangar.Definition.title + " of " + colony.groupName + " to be taken apart");
+            return true;
+        }
+
+        private static void Remove(Vessel vessel)
+        {
+            if (vessel == FlightGlobals.ActiveVessel)
+            {
+                Vessel next = OtherVessel(vessel);
+                FlightGlobals.ForceSetActiveVessel(next);
+                FlightInputHandler.ResumeVesselCtrlState(next);
+            }
+            vessel.Die();
         }
 
         private static Vessel OtherVessel(Vessel vessel)
@@ -91,14 +167,8 @@ namespace Foothold
                     gained.Add(added.ToString("0.#") + " " + item.Key);
                 }
             }
-            if (vessel == FlightGlobals.ActiveVessel)
-            {
-                Vessel next = OtherVessel(vessel);
-                FlightGlobals.ForceSetActiveVessel(next);
-                FlightInputHandler.ResumeVesselCtrlState(next);
-            }
             string name = vessel.vesselName;
-            vessel.Die();
+            Remove(vessel);
             Log.Screen(name + " recycled at " + colony.groupName + (gained.Count > 0 ? ": " + string.Join(", ", gained) : ""));
             return true;
         }

@@ -95,6 +95,7 @@
     <Compile Include="Core\Colonist.cs" />
     <Compile Include="Core\ColonyLaunches.cs" />
     <Compile Include="Core\Recycling.cs" />
+    <Compile Include="Core\Disassembly.cs" />
     <Compile Include="Core\Construction.cs" />
     <Compile Include="Core\ConstructionMachine.cs" />
     <Compile Include="Core\ConstructionVisuals.cs" />

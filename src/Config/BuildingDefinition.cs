@@ -153,6 +153,8 @@ namespace Foothold
         public LaunchSiteDefinition launchSite;
         /// <summary>Builds vessels: a colony launches (and recycles) only with one of these working and staffed</summary>
         public bool buildsVessels = false;
+        /// <summary>Takes vessels apart for ship parts (one at a time, up to this dry mass in t); 0: doesn't</summary>
+        public double recycleMassCapacity = 0d;
         /// <summary>A KK facility of the building (FACILITY node: FacilityType and its settings, e.g. a Hangar), or null</summary>
         public ConfigNode facility;
 
@@ -180,6 +182,7 @@ namespace Foothold
             node.TryGetValue("jobs", ref definition.jobs);
             node.TryGetValue("requiresColony", ref definition.requiresColony);
             node.TryGetValue("buildsVessels", ref definition.buildsVessels);
+            node.TryGetValue("recycleMassCapacity", ref definition.recycleMassCapacity);
             if (node.HasNode("FACILITY") && node.GetNode("FACILITY").HasValue("FacilityType"))
             {
                 definition.facility = node.GetNode("FACILITY").CreateCopy();

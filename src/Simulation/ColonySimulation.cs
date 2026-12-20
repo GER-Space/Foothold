@@ -57,6 +57,11 @@ namespace Foothold
                 {
                     RunRecipe(resources, recipe, days * efficiency);
                 }
+
+                if (building.disassembly != null)
+                {
+                    Disassemble(colony, building, seconds / 3600d * efficiency);
+                }
             }
 
             Feed(colony, seconds);
@@ -100,6 +105,40 @@ namespace Foothold
             if (!wasOnStrike && colony.OnStrike)
             {
                 Log.Screen(colony.groupName + ": the colonists went hungry for too long and strike until they get food");
+            }
+        }
+
+
+        /// <summary>
+        /// Takes a vessel apart for some hours: the ship parts come as the work goes on, as far as there's room in
+        /// the stock (without room the work waits)
+        /// </summary>
+        private static void Disassemble(Colony colony, Building hangar, double hours)
+        {
+            Disassembly job = hangar.disassembly;
+            string parts = FootholdSettings.shipPartsResource;
+            double hoursLeft = job.hoursNeeded - job.hoursDone;
+            if (hoursLeft > 0d && hours > 0d)
+            {
+                double step = Math.Min(hours, hoursLeft);
+                double due = job.partsTotal * (job.hoursDone + step) / Math.Max(1e-9, job.hoursNeeded) - job.partsDone;
+                double room = colony.resources.Space(parts);
+                if (due > room && due > 0d)
+                {
+                    step *= Math.Max(0d, room / due);
+                    due = room;
+                }
+                job.hoursDone += step;
+                job.partsDone += colony.resources.Add(parts, Math.Max(0d, due));
+            }
+            else if (job.partsDone < job.partsTotal)
+            {
+                job.partsDone += colony.resources.Add(parts, job.partsTotal - job.partsDone);
+            }
+            if (job.Done)
+            {
+                hangar.disassembly = null;
+                Log.Screen(colony.groupName + ": " + job.vesselName + " is taken apart, " + job.partsDone.ToString("0") + " " + parts);
             }
         }
 

@@ -78,27 +78,40 @@ namespace Foothold
                 Dictionary<string, double> yield = Recycling.Yield(candidate);
                 yield.TryGetValue(FootholdSettings.shipPartsResource, out double parts);
                 string reason = Recycling.CannotRecycle(colony, candidate);
+                string hangarReason = Recycling.CannotRecycleInHangar(colony, candidate);
+                double hangarParts = Math.Floor(Recycling.DryMass(candidate) * FootholdSettings.shipPartsPerTon * (FootholdSettings.recycleFactor + FootholdSettings.hangarRecycleBonus));
                 GUILayout.BeginHorizontal();
-                GUILayout.Label("  " + candidate.vesselName + ": " + parts.ToString("0") + " " + FootholdSettings.shipPartsResource +
-                    (yield.Count > 1 ? " + " + (yield.Count - 1) + " resource(s)" : "") + (reason != null ? "  <color=#ff9040>" + reason + "</color>" : ""), GUILayout.Width(320));
-                bool confirming = recycleConfirm == candidate.id && Time.unscaledTime < recycleConfirmUntil;
-                GUI.enabled = reason == null;
-                if (GUILayout.Button(confirming ? "Sure?" : "Recycle", GUILayout.Width(80)))
-                {
-                    if (confirming)
-                    {
-                        recycleConfirm = Guid.Empty;
-                        Recycling.Recycle(colony, candidate);
-                    }
-                    else
-                    {
-                        recycleConfirm = candidate.id;
-                        recycleConfirmUntil = Time.unscaledTime + 4f;
-                    }
-                }
-                GUI.enabled = true;
+                GUILayout.Label("  " + candidate.vesselName + ": " + parts.ToString("0") + " " + FootholdSettings.shipPartsResource + " now, " +
+                    hangarParts.ToString("0") + " in a hangar" + (yield.Count > 1 ? " + " + (yield.Count - 1) + " resource(s)" : "") +
+                    (reason != null && hangarReason != null ? "  <color=#ff9040>" + (reason == hangarReason ? reason : reason + "; " + hangarReason) + "</color>" : ""), GUILayout.Width(300));
+                RecycleButton(candidate, "Recycle", "now, by the workshop", reason == null, () => Recycling.Recycle(colony, candidate));
+                RecycleButton(candidate, "Hangar", "into the hangar, taken apart over time for more ship parts", hangarReason == null, () => Recycling.RecycleInHangar(colony, candidate));
                 GUILayout.EndHorizontal();
             }
+        }
+
+        private string recycleConfirmKind;
+
+        /// <summary>A recycling button: a second click within 4 s confirms</summary>
+        private void RecycleButton(Vessel candidate, string label, string tooltip, bool enabled, Action recycle)
+        {
+            bool confirming = recycleConfirm == candidate.id && recycleConfirmKind == label && Time.unscaledTime < recycleConfirmUntil;
+            GUI.enabled = enabled;
+            if (GUILayout.Button(new GUIContent(confirming ? "Sure?" : label, tooltip), GUILayout.Width(70)))
+            {
+                if (confirming)
+                {
+                    recycleConfirm = Guid.Empty;
+                    recycle();
+                }
+                else
+                {
+                    recycleConfirm = candidate.id;
+                    recycleConfirmKind = label;
+                    recycleConfirmUntil = Time.unscaledTime + 4f;
+                }
+            }
+            GUI.enabled = true;
         }
 
         private int stateFrame = -1;
@@ -166,6 +179,11 @@ namespace Foothold
                     !building.Works ? "not connected" :
                     definition.jobs > 0 ? colony.Workers(building) + "/" + definition.jobs + " workers, " + (colony.Efficiency(building) * 100d).ToString("0") + "%" :
                     definition.colonistCapacity > 0 ? colony.Residents(building) + "/" + definition.colonistCapacity + " residents" : "works";
+                if (building.disassembly != null)
+                {
+                    state += ", taking " + building.disassembly.vesselName + " apart: " + (building.disassembly.Progress * 100d).ToString("0") + " %, " +
+                        building.disassembly.partsDone.ToString("0") + "/" + building.disassembly.partsTotal.ToString("0") + " " + FootholdSettings.shipPartsResource;
+                }
                 GUILayout.BeginHorizontal();
                 GUILayout.Label("  " + definition.title + ": " + state, GUILayout.Width(320));
                 if (building.state == BuildingState.UnderConstruction)
