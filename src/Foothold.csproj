@@ -96,6 +96,7 @@
     <Compile Include="Core\Construction.cs" />
     <Compile Include="Core\ConstructionMachine.cs" />
     <Compile Include="Core\ConstructionVisuals.cs" />
+    <Compile Include="Core\TraitCheck.cs" />
     <Compile Include="Core\ColonistTransfer.cs" />
     <Compile Include="Core\Colony.cs" />
     <Compile Include="Core\ResourceLedger.cs" />
