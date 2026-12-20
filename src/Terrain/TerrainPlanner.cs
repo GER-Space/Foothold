@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Foothold
 {
@@ -43,7 +44,7 @@ namespace Foothold
         private LineRenderer outline;
         private GameObject drape;
         private Mesh drapeMesh;
-        private Material material;
+        private Material material, xray, lineMaterial;
         private bool dirty = true;
         private float nextRebuild = 0f;
 
@@ -95,8 +96,11 @@ namespace Foothold
                 work = null;
                 return;
             }
-            material = new Material(Shader.Find("KSP/Particles/Alpha Blended") ?? Shader.Find("Sprites/Default"));
-            material.mainTexture = Texture2D.whiteTexture;
+            // the preview: drawn normally where it's in front of the ground, and faintly where the ground hides it;
+            // the outline always on top
+            material = PreviewMaterial(CompareFunction.LessEqual, 1f);
+            xray = PreviewMaterial(CompareFunction.Greater, 0.35f);
+            lineMaterial = PreviewMaterial(CompareFunction.Always, 1f);
 
             pivot = new GameObject("Foothold terrain planner");
             pivot.transform.SetParent(body.transform, true);
@@ -108,7 +112,7 @@ namespace Foothold
             outline.useWorldSpace = false;
             outline.loop = true;
             outline.widthMultiplier = 0.4f;
-            outline.material = material;
+            outline.material = lineMaterial;
             outline.startColor = outline.endColor = new Color(1f, 0.85f, 0.1f, 1f);
 
             drape = new GameObject("Foothold terrain planner preview");
@@ -116,7 +120,7 @@ namespace Foothold
             drapeMesh = new Mesh { name = "Foothold terrain preview" };
             drapeMesh.MarkDynamic();
             drape.AddComponent<MeshFilter>().sharedMesh = drapeMesh;
-            drape.AddComponent<MeshRenderer>().sharedMaterial = material;
+            drape.AddComponent<MeshRenderer>().sharedMaterials = new[] { material, xray };
 
             SetupCamera();
             AttachGizmo();
@@ -138,14 +142,17 @@ namespace Foothold
             {
                 Destroy(drapeMesh);
             }
-            if (material != null)
+            foreach (Material m in new[] { material, xray, lineMaterial })
             {
-                Destroy(material);
+                if (m != null)
+                {
+                    Destroy(m);
+                }
             }
             pivot = drape = null;
             outline = null;
             drapeMesh = null;
-            material = null;
+            material = xray = lineMaterial = null;
             work = null;
             original = null;
             dragging = false;
@@ -572,7 +579,7 @@ namespace Foothold
             Transform frame = body.transform;
             Vector3d middle = body.GetWorldSurfacePosition(work.latitude, work.longitude, work.altitude);
             Frame(body, middle, work.heading, out Vector3d _, out Vector3d along, out Vector3d across);
-            groundAtCenter = TerrainWork.TerrainHeight(body, work.latitude, work.longitude);
+            groundAtCenter = GroundHeight(body, work.latitude, work.longitude);
 
             double l = work.length, w = work.width;
             double step = Math.Max(1d, Math.Max(l, w) / 48d);
@@ -588,7 +595,7 @@ namespace Foothold
                 {
                     Vector3d flat = middle + along * (l * ((double)i / nl - 0.5d)) + across * (w * ((double)j / nw - 0.5d));
                     double latitude = body.GetLatitude(flat), longitude = body.GetLongitude(flat);
-                    double ground = TerrainWork.TerrainHeight(body, latitude, longitude);
+                    double ground = GroundHeight(body, latitude, longitude);
                     double diff = work.altitude - ground;     // > 0: fill, < 0: cut
                     int k = i * (nw + 1) + j;
                     diffs[k] = diff;
@@ -646,12 +653,50 @@ namespace Foothold
                     Vector2d p = a + (b - a) * ((double)k / steps);
                     Vector3d flat = middle + along * p.x + across * p.y;
                     double latitude = body.GetLatitude(flat), longitude = body.GetLongitude(flat);
-                    double ground = TerrainWork.TerrainHeight(body, latitude, longitude);
+                    double ground = GroundHeight(body, latitude, longitude);
                     points.Add(frame.InverseTransformPoint(body.GetWorldSurfacePosition(latitude, longitude, Math.Max(ground, work.altitude) + lineLift)));
                 }
             }
             outline.positionCount = points.Count;
             outline.SetPositions(points.ToArray());
+        }
+
+        /// <summary>
+        /// The height of the ground as it's drawn and driven on: the terrain collider (a raycast down), which is flat
+        /// between the terrain's vertices, where the PQS height (TerrainWork.TerrainHeight) is curved; the PQS height
+        /// where there's no collider (far away)
+        /// </summary>
+        internal static double GroundHeight(CelestialBody body, double latitude, double longitude)
+        {
+            double pqs = TerrainWork.TerrainHeight(body, latitude, longitude);
+            Vector3d top = body.GetWorldSurfacePosition(latitude, longitude, pqs + 100d);
+            Vector3 down = -(Vector3)(top - body.position).normalized;
+            if (Physics.Raycast(top, down, out RaycastHit hit, 300f, 1 << 15, QueryTriggerInteraction.Ignore) && hit.collider.GetComponentInParent<PQ>() != null)
+            {
+                return body.GetAltitude(hit.point);
+            }
+            return pqs;
+        }
+
+        /// <summary>Vertex colours with alpha, no lighting, both sides, the given depth test and opacity</summary>
+        private static Material PreviewMaterial(CompareFunction zTest, float opacity)
+        {
+            Shader shader = Shader.Find("Hidden/Internal-Colored");
+            if (shader == null)
+            {
+                Material fallback = new Material(Shader.Find("KSP/Particles/Alpha Blended"));
+                fallback.mainTexture = Texture2D.whiteTexture;
+                return fallback;
+            }
+            Material m = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
+            m.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+            m.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
+            m.SetInt("_Cull", (int)CullMode.Off);
+            m.SetInt("_ZWrite", 0);
+            m.SetInt("_ZTest", (int)zTest);
+            m.color = new Color(1f, 1f, 1f, opacity);
+            m.renderQueue = 3100;
+            return m;
         }
 
         private static Color Shade(double diff)

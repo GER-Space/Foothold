@@ -121,7 +121,7 @@ namespace Foothold
                     Vector3d flat = center + along * p.x + across * p.y;
                     double latitude = body.GetLatitude(flat);
                     double longitude = body.GetLongitude(flat);
-                    double ground = body.TerrainAltitude(latitude, longitude, true);
+                    double ground = TerrainPlanner.GroundHeight(body, latitude, longitude);
                     points.Add(body.transform.InverseTransformPoint(body.GetWorldSurfacePosition(latitude, longitude, ground + lift)));
                 }
             }
