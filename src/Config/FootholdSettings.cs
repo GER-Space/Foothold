@@ -63,7 +63,7 @@ namespace Foothold
         /// each side (m). 0: worked out where the work is (TerrainWork.DecalMargin): the terrain's vertex spacing there
         /// plus the slab's skirt, so every terrain triangle under the slab has all its corners levelled.
         /// </summary>
-        public static double slabDecalSink = 0.5d;
+        public static double slabDecalSink = 0.15d;
         public static double slabDecalMargin = 0d;
 
         /// <summary>The resource off-world launches use up, one unit per ton of dry mass.</summary>

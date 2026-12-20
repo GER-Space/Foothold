@@ -356,7 +356,7 @@ namespace Foothold
             {
                 return FootholdSettings.slabDecalMargin;
             }
-            return 1.05d * VertexSpacing(body, latitude, longitude) + 6d;
+            return 1.05d * VertexSpacing(body, latitude, longitude) + GroundSlabs.skirtOut;
         }
 
         /// <summary>

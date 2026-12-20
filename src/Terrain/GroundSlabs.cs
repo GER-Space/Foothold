@@ -10,7 +10,7 @@ namespace Foothold
     /// The ground slabs of finished terrain works: the exact level ground. The terrain can only be levelled at its
     /// vertices (tens of meters apart), so a finished work gets a KK static (Foothold_GroundSlab, KK's terrain shader
     /// with an all-black blend mask: it looks like the terrain around it) whose ground and collider meshes are built
-    /// here to the work's size: a flat top at the work's height, a skirt sloping 6 m out and 3.6 m down, and an 8 m
+    /// here to the work's size: a flat top at the work's height, a skirt sloping 10 m out and 2.5 m down, and an 8 m
     /// foundation below it, like the Foothold platforms. The map decal levels the terrain a little lower and wider
     /// (slabDecalSink, slabDecalMargin), so it stays under the slab.
     /// The meshes are built from the work's own position in the planet's frame, so they don't depend on where KK put
@@ -21,8 +21,9 @@ namespace Foothold
     public class GroundSlabs : MonoBehaviour
     {
         private const double topCell = 10d;          // the top is divided into cells of at most this size (m)
-        private const double skirtOut = 6d;
-        private const double skirtDown = 3.6d;
+        // the skirt: 10 m out, 2.5 m down (about 14°): flatter than the platforms' skirts, it's ground to drive over
+        internal const double skirtOut = 10d;
+        private const double skirtDown = 2.5d;
         private const double foundation = 8d;
 
         private class Built
@@ -95,7 +96,7 @@ namespace Foothold
         private void Fit(CelestialBody body, TerrainWork work, GameObject slab)
         {
             MeshFilter groundFilter = slab.GetComponentsInChildren<MeshFilter>(true).FirstOrDefault(f => f.name == "ground");
-            MeshCollider meshCollider = slab.GetComponentsInChildren<MeshCollider>(true).FirstOrDefault(c => c.name == "collider");
+            MeshCollider meshCollider = OwnCollider(slab, groundFilter.transform);
             if (groundFilter == null)
             {
                 return;
@@ -123,6 +124,36 @@ namespace Foothold
             }
             built[work.slabUuid] = b;
             RefreshTerrainShader(slab);
+        }
+
+        /// <summary>
+        /// The slab's own collider (a child next to the ground mesh, on the local scenery layer like the terrain, so
+        /// vessels land and drive on it); the model's placeholder collider is switched off
+        /// </summary>
+        private static MeshCollider OwnCollider(GameObject slab, Transform ground)
+        {
+            const string name = "Foothold slab collider";
+            Transform existing = ground.parent != null ? ground.parent.Find(name) : null;
+            if (existing != null)
+            {
+                return existing.GetComponent<MeshCollider>();
+            }
+            Collider model = slab.GetComponentsInChildren<Collider>(true).FirstOrDefault(c => c.name == "collider");
+            if (model != null)
+            {
+                model.enabled = false;
+            }
+            GameObject go = new GameObject(name) { layer = 15 };
+            if (model != null)
+            {
+                go.tag = model.gameObject.tag;
+            }
+            go.transform.SetParent(ground.parent != null ? ground.parent : slab.transform, false);
+            go.transform.position = ground.position;
+            go.transform.rotation = ground.rotation;
+            MeshCollider collider = go.AddComponent<MeshCollider>();
+            collider.convex = false;
+            return collider;
         }
 
         private static readonly System.Reflection.MethodInfo applySettings =
