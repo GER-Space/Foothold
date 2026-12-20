@@ -34,6 +34,12 @@ namespace Foothold
         /// <summary>The inventory parts an engineer on EVA must carry to build</summary>
         public static string[] buildTools = { "Foothold_Hammer", "Foothold_Drill" };
 
+        /// <summary>The inventory parts an engineer on EVA must carry for terrain work</summary>
+        public static string[] terrainTools = { "Foothold_Pickaxe", "Foothold_Shovel" };
+
+        /// <summary>Square meters of ground an engineer levels per hour (at work rate 1)</summary>
+        public static double terrainSquareMetersPerHour = 60d;
+
         /// <summary>Work per hour of an engineer: 1 + this × experience level</summary>
         public static double engineerLevelBonus = 0.5d;
 
@@ -81,6 +87,12 @@ namespace Foothold
                 {
                     buildTools = tools.Split(new[] { ',' }, System.StringSplitOptions.RemoveEmptyEntries).Select(t => t.Trim()).ToArray();
                 }
+                tools = node.GetValue("terrainTools");
+                if (!string.IsNullOrEmpty(tools))
+                {
+                    terrainTools = tools.Split(new[] { ',' }, System.StringSplitOptions.RemoveEmptyEntries).Select(t => t.Trim()).ToArray();
+                }
+                node.TryGetValue("terrainSquareMetersPerHour", ref terrainSquareMetersPerHour);
                 node.TryGetValue("colonistApplicants", ref colonistApplicants);
                 node.TryGetValue("colonistHireBody", ref colonistHireBody);
                 node.TryGetValue("shipPartsResource", ref shipPartsResource);

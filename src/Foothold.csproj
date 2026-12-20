@@ -90,6 +90,8 @@
     <Compile Include="Core\Building.cs" />
     <Compile Include="Core\Colonist.cs" />
     <Compile Include="Core\Construction.cs" />
+    <Compile Include="Core\ConstructionMachine.cs" />
+    <Compile Include="Core\ConstructionVisuals.cs" />
     <Compile Include="Core\ColonistTransfer.cs" />
     <Compile Include="Core\Colony.cs" />
     <Compile Include="Core\ResourceLedger.cs" />
@@ -105,6 +107,7 @@
     <Compile Include="Recruitment\CrewCountPatch.cs" />
     <Compile Include="Simulation\ColonySimulation.cs" />
     <Compile Include="Simulation\ResourceScan.cs" />
+    <Compile Include="Terrain\TerrainMarkers.cs" />
     <Compile Include="Terrain\TerrainWork.cs" />
     <Compile Include="UI\ColonyWindow.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />

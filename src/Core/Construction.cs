@@ -7,10 +7,12 @@ using UnityEngine;
 namespace Foothold
 {
     /// <summary>
-    /// Construction sites: a building placed from the build list waits for its materials (from the colony's stock,
-    /// or unloaded from vessels) and engineer hours. Engineers on EVA within range of the colony, carrying the build
-    /// tools, work while they are there (also in time warp); the work can't get ahead of the materials. A site that
-    /// isn't connected to the colony's network can't be built (cores always can).
+    /// Construction sites and terrain work. A building placed from the build list waits for its materials (from the
+    /// colony's stock, or unloaded from vessels) and engineer hours; planned terrain work (levelled ground, strips)
+    /// waits for engineer hours. Engineers on EVA within range carrying the tools (hammer and drill for buildings,
+    /// pickaxe and shovel for terrain) and construction machines on landed vessels work while they are there (also in
+    /// time warp). Building work can't get ahead of the materials, and a site that isn't connected to the colony's
+    /// network can't be built (cores always can).
     /// </summary>
     [KSPAddon(KSPAddon.Startup.Flight, false)]
     public class Construction : MonoBehaviour
@@ -18,45 +20,87 @@ namespace Foothold
         private double lastUpdate = -1d;
         private float nextCheck = 0f;
 
-        /// <summary>The engineers at a colony now: each with the hours of work they do per hour</summary>
-        public static List<KeyValuePair<ProtoCrewMember, double>> EngineersAt(Colony colony, out int withoutTools)
+        /// <summary>One who works on a job: an engineer on EVA or a construction machine, with its hours of work per hour</summary>
+        public struct Worker
         {
-            List<KeyValuePair<ProtoCrewMember, double>> engineers = new List<KeyValuePair<ProtoCrewMember, double>>();
+            public string name;
+            public double rate;
+        }
+
+        /// <summary>The engineers and machines at a colony's construction sites now</summary>
+        public static List<Worker> EngineersAt(Colony colony, out int withoutTools)
+        {
             withoutTools = 0;
             GroupCenter center = KerbalKonstructs.API.GetGroupCenter(colony.groupName, colony.bodyName);
             if (center?.gameObject == null)
             {
-                return engineers;
+                return new List<Worker>();
             }
-            Vector3d middle = center.gameObject.transform.position;
-            foreach (Vessel vessel in FlightGlobals.VesselsLoaded)
-            {
-                if (!vessel.isEVA || vessel.mainBody.name != colony.bodyName ||
-                    (!vessel.LandedOrSplashed && vessel.situation != Vessel.Situations.PRELAUNCH) ||
-                    Vector3d.Distance(vessel.GetWorldPos3D(), middle) > FootholdSettings.moveInRange)
-                {
-                    continue;
-                }
-                ProtoCrewMember kerbal = vessel.GetVesselCrew().FirstOrDefault();
-                if (kerbal == null || kerbal.experienceTrait?.TypeName != "Engineer")
-                {
-                    continue;
-                }
-                if (!HasTools(vessel))
-                {
-                    withoutTools++;
-                    continue;
-                }
-                engineers.Add(new KeyValuePair<ProtoCrewMember, double>(kerbal, 1d + FootholdSettings.engineerLevelBonus * kerbal.experienceLevel));
-            }
-            return engineers;
+            return WorkersAt(colony.bodyName, center.gameObject.transform.position, FootholdSettings.moveInRange, FootholdSettings.buildTools, out withoutTools);
         }
 
-        /// <summary>The EVA kerbal carries all build tools in its inventory</summary>
-        private static bool HasTools(Vessel eva)
+        /// <summary>The engineers and machines at a terrain work now</summary>
+        public static List<Worker> WorkersAt(TerrainWork work, out int withoutTools)
+        {
+            withoutTools = 0;
+            CelestialBody body = FlightGlobals.GetBodyByName(work.bodyName);
+            if (body == null)
+            {
+                return new List<Worker>();
+            }
+            Vector3d middle = body.GetWorldSurfacePosition(work.latitude, work.longitude, work.altitude);
+            double range = FootholdSettings.moveInRange + 0.5d * Math.Sqrt(work.length * work.length + work.width * work.width);
+            return WorkersAt(work.bodyName, middle, range, FootholdSettings.terrainTools, out withoutTools);
+        }
+
+        /// <summary>
+        /// Engineers on EVA within range carrying all the tools, and construction machines on landed vessels within
+        /// range (with an engineer aboard where they need one)
+        /// </summary>
+        public static List<Worker> WorkersAt(string bodyName, Vector3d middle, double range, string[] tools, out int withoutTools)
+        {
+            List<Worker> workers = new List<Worker>();
+            withoutTools = 0;
+            foreach (Vessel vessel in FlightGlobals.VesselsLoaded)
+            {
+                if (vessel.mainBody.name != bodyName || (!vessel.LandedOrSplashed && vessel.situation != Vessel.Situations.PRELAUNCH) ||
+                    Vector3d.Distance(vessel.GetWorldPos3D(), middle) > range)
+                {
+                    continue;
+                }
+                if (vessel.isEVA)
+                {
+                    ProtoCrewMember kerbal = vessel.GetVesselCrew().FirstOrDefault();
+                    if (kerbal == null || kerbal.experienceTrait?.TypeName != "Engineer")
+                    {
+                        continue;
+                    }
+                    if (!HasTools(vessel, tools))
+                    {
+                        withoutTools++;
+                        continue;
+                    }
+                    workers.Add(new Worker { name = kerbal.name, rate = 1d + FootholdSettings.engineerLevelBonus * kerbal.experienceLevel });
+                    continue;
+                }
+                foreach (FootholdConstructionMachine machine in vessel.FindPartModulesImplementing<FootholdConstructionMachine>())
+                {
+                    string reason = machine.CannotWork();
+                    machine.status = reason ?? "working";
+                    if (reason == null)
+                    {
+                        workers.Add(new Worker { name = machine.part.partInfo.title, rate = machine.workRate });
+                    }
+                }
+            }
+            return workers;
+        }
+
+        /// <summary>The EVA kerbal carries all the tools in its inventory</summary>
+        private static bool HasTools(Vessel eva, string[] tools)
         {
             ModuleInventoryPart inventory = eva.rootPart?.FindModuleImplementing<ModuleInventoryPart>();
-            return inventory != null && FootholdSettings.buildTools.All(tool => inventory.ContainsPart(tool));
+            return inventory != null && tools.All(tool => inventory.ContainsPart(tool));
         }
 
         /// <summary>What a building costs to build, as text</summary>
@@ -139,9 +183,17 @@ namespace Foothold
             {
                 return;
             }
-            foreach (Colony colony in FootholdScenario.Instance.Colonies.Where(c => c.bodyName == FlightGlobals.currentMainBody?.name))
+            string bodyName = FlightGlobals.currentMainBody?.name;
+            foreach (Colony colony in FootholdScenario.Instance.Colonies.Where(c => c.bodyName == bodyName))
             {
                 Work(colony, hours);
+            }
+            foreach (Outpost outpost in FootholdScenario.Instance.Outposts.Where(o => o.bodyName == bodyName))
+            {
+                foreach (TerrainWork work in outpost.terrainWorks.Where(w => w.state == TerrainWorkState.Planned))
+                {
+                    LevelGround(work, hours);
+                }
             }
         }
 
@@ -152,8 +204,7 @@ namespace Foothold
             {
                 return;
             }
-            List<KeyValuePair<ProtoCrewMember, double>> engineers = EngineersAt(colony, out int _);
-            double work = engineers.Sum(e => e.Value) * hours;
+            double work = EngineersAt(colony, out int _).Sum(w => w.rate) * hours;
             bool finished = false;
             foreach (Building site in sites)
             {
@@ -176,6 +227,20 @@ namespace Foothold
             if (finished)
             {
                 colony.Refresh();
+            }
+        }
+
+        private static void LevelGround(TerrainWork work, double hours)
+        {
+            double rate = WorkersAt(work, out int _).Sum(w => w.rate);
+            if (rate <= 0d)
+            {
+                return;
+            }
+            work.workDone = Math.Min(work.HoursNeeded, work.workDone + rate * hours);
+            if (work.workDone >= work.HoursNeeded - 1e-6 && work.Apply())
+            {
+                Log.Screen(work.groupName + ": " + work.Title + " is levelled");
             }
         }
     }

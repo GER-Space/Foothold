@@ -13,7 +13,7 @@ namespace Foothold
 
     public enum TerrainWorkState
     {
-        /// <summary>Marked out, waiting for engineers with shovels (construction comes in phase 5)</summary>
+        /// <summary>Marked out, waiting for engineers with pickaxe and shovel (or construction machines)</summary>
         Planned,
         /// <summary>The ground is levelled</summary>
         Done
@@ -44,6 +44,14 @@ namespace Foothold
         /// <summary>The height the ground is levelled to, above sea level</summary>
         public double altitude;
         public List<string> decalNames = new List<string>();
+        /// <summary>Engineer hours done so far (Planned)</summary>
+        public double workDone = 0d;
+
+        /// <summary>Engineer hours to level it: its area / terrainSquareMetersPerHour</summary>
+        public double HoursNeeded => length * width / Math.Max(1d, FootholdSettings.terrainSquareMetersPerHour);
+
+        /// <summary>A short description: kind and size</summary>
+        public string Title => (kind == TerrainWorkKind.Strip ? "Strip " : "Level area ") + length.ToString("0") + " × " + width.ToString("0") + " m";
         /// <summary>The height map and decal radius used (when it was levelled)</summary>
         public string mapName;
         public double decalRadius;
@@ -90,8 +98,8 @@ namespace Foothold
 
 
         /// <summary>
-        /// Levels the ground: places the decals (save-game decals of the KK group). Phase 5: called when the
-        /// engineers finish the work.
+        /// Levels the ground: places the decals (save-game decals of the KK group). Called when the engineers finish
+        /// the work.
         /// </summary>
         public bool Apply()
         {
@@ -202,6 +210,7 @@ namespace Foothold
             node.AddValue("length", length.ToString("R", inv));
             node.AddValue("width", width.ToString("R", inv));
             node.AddValue("altitude", altitude.ToString("R", inv));
+            node.AddValue("workDone", workDone.ToString("R", inv));
             if (!string.IsNullOrEmpty(mapName))
             {
                 node.AddValue("map", mapName);
@@ -233,6 +242,7 @@ namespace Foothold
             node.TryGetValue("length", ref work.length);
             node.TryGetValue("width", ref work.width);
             node.TryGetValue("altitude", ref work.altitude);
+            node.TryGetValue("workDone", ref work.workDone);
             work.mapName = node.GetValue("map");
             node.TryGetValue("decalRadius", ref work.decalRadius);
             work.decalNames.AddRange(node.GetValues("decal"));

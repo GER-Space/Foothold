@@ -47,11 +47,11 @@ namespace Foothold
 
 
         /// <summary>
-        /// Levels ground for the KK group's outpost (no colony needed): a square, or a strip such as a dirt runway
-        /// (decoration only, not a launch site). Phase 5: planned here, levelled when engineers finish the work;
-        /// for now it's levelled right away. Returns the work, or null.
+        /// Plans levelled ground for a KK group (a colony's, or an outpost's: no colony needed): a square, or a strip
+        /// such as a dirt runway (decoration only, not a launch site). Engineers with pickaxe and shovel (or
+        /// construction machines) level it (Construction); levelNow levels it at once. Returns the work, or null.
         /// </summary>
-        public TerrainWork AddTerrainWork(TerrainWork work)
+        public TerrainWork AddTerrainWork(TerrainWork work, bool levelNow = false)
         {
             if (work == null || string.IsNullOrEmpty(work.groupName))
             {
@@ -59,7 +59,10 @@ namespace Foothold
             }
             Outpost outpost = GetOrCreateOutpost(work.bodyName, work.groupName);
             outpost.terrainWorks.Add(work);
-            work.Apply();
+            if (levelNow)
+            {
+                work.Apply();
+            }
             return work;
         }
 

@@ -68,6 +68,7 @@ namespace Foothold
                 GUILayout.Label("No colony within " + FootholdSettings.moveInRange.ToString("0") + " m of a landed vessel.");
                 GUILayout.Label("Life support: " + LifeSupport.ProfileName);
                 DrawBuildList(null, vessel);
+                DrawTerrainWork(null, vessel);
                 GUI.DragWindow();
                 return;
             }
@@ -91,8 +92,8 @@ namespace Foothold
             GUILayout.Label("<b>Buildings</b>");
             if (colony.buildings.Any(b => b.state == BuildingState.UnderConstruction))
             {
-                List<KeyValuePair<ProtoCrewMember, double>> engineers = Construction.EngineersAt(colony, out int withoutTools);
-                GUILayout.Label("  Engineers at work: " + (engineers.Count == 0 ? "none" : string.Join(", ", engineers.Select(e => e.Key.name + " (" + e.Value.ToString("0.#") + " h/h)"))) +
+                List<Construction.Worker> engineers = Construction.EngineersAt(colony, out int withoutTools);
+                GUILayout.Label("  At work: " + (engineers.Count == 0 ? "nobody" : string.Join(", ", engineers.Select(e => e.name + " (" + e.rate.ToString("0.#") + " h/h)"))) +
                     (withoutTools > 0 ? "   <color=#ff9040>" + withoutTools + " without hammer and drill</color>" : ""));
             }
             foreach (Building building in colony.buildings)
@@ -164,6 +165,7 @@ namespace Foothold
             }
 
             DrawBuildList(colony, vessel);
+            DrawTerrainWork(colony, vessel);
 
             List<ProtoCrewMember> aboard = vessel.GetVesselCrew();
             if (aboard.Count > 0)
@@ -220,6 +222,117 @@ namespace Foothold
                 GUI.enabled = true;
                 GUILayout.EndHorizontal();
             }
+        }
+
+        /// <summary>
+        /// Terrain work: the planned and levelled ground of the colony (or of outposts near the vessel), and buttons
+        /// to plan more: levelled squares around the colony's center, or (without a colony) a square or a dirt strip
+        /// where the vessel is, along its heading
+        /// </summary>
+        private void DrawTerrainWork(Colony colony, Vessel vessel)
+        {
+            GUILayout.Label("<b>Terrain work</b> (engineers with pickaxe and shovel, or construction machines)");
+            FootholdScenario scenario = FootholdScenario.Instance;
+            CelestialBody body = vessel.mainBody;
+            Vector3d here = vessel.GetWorldPos3D();
+            foreach (Outpost outpost in scenario.Outposts.Where(o => o.bodyName == body.name).ToList())
+            {
+                foreach (TerrainWork work in outpost.terrainWorks.ToList())
+                {
+                    bool near = colony != null ? outpost.groupName == colony.groupName :
+                        Vector3d.Distance(body.GetWorldSurfacePosition(work.latitude, work.longitude, work.altitude), here) < FootholdSettings.moveInRange + work.length;
+                    if (!near)
+                    {
+                        continue;
+                    }
+                    GUILayout.BeginHorizontal();
+                    string state = work.state == TerrainWorkState.Done ? "levelled" :
+                        work.workDone.ToString("0.0") + "/" + work.HoursNeeded.ToString("0.#") + " h, " +
+                        Construction.WorkersAt(work, out int withoutTools).Count + " at work" + (withoutTools > 0 ? ", " + withoutTools + " without pickaxe and shovel" : "");
+                    GUILayout.Label("  " + work.Title + ": " + state, GUILayout.Width(320));
+                    if (GUILayout.Button(work.state == TerrainWorkState.Done ? new GUIContent("Undo", "Give the ground back") : new GUIContent("Cancel", "Forget the planned work"), GUILayout.Width(70)))
+                    {
+                        scenario.RemoveTerrainWork(work.id);
+                    }
+                    GUILayout.EndHorizontal();
+                }
+            }
+
+            if (!vessel.LandedOrSplashed && vessel.situation != Vessel.Situations.PRELAUNCH)
+            {
+                return;
+            }
+            GUILayout.BeginHorizontal();
+            if (colony != null)
+            {
+                KerbalKonstructs.Core.GroupCenter center = KerbalKonstructs.API.GetGroupCenter(colony.groupName, colony.bodyName);
+                if (center?.gameObject != null)
+                {
+                    Vector3d middle = center.gameObject.transform.position;
+                    GUILayout.Label("  Level around the colony:", GUILayout.Width(170));
+                    foreach (double size in new[] { 60d, 100d, 160d })
+                    {
+                        if (GUILayout.Button(size.ToString("0") + " m", GUILayout.Width(60)))
+                        {
+                            Plan(TerrainWork.Area(body, colony.groupName, body.GetLatitude(middle), body.GetLongitude(middle), size, 0f, body.GetAltitude(middle)));
+                        }
+                    }
+                }
+            }
+            else
+            {
+                string group = NearestOutpostGroup(body, here) ?? NewOutpostName(body);
+                GUILayout.Label("  Here:", GUILayout.Width(50));
+                foreach (double size in new[] { 40d, 80d })
+                {
+                    if (GUILayout.Button("Level " + size.ToString("0") + " m", GUILayout.Width(85)))
+                    {
+                        Plan(TerrainWork.Area(body, group, vessel.latitude, vessel.longitude, size, FlightGlobals.ship_heading));
+                    }
+                }
+                foreach (double[] strip in new[] { new[] { 200d, 15d }, new[] { 400d, 25d } })
+                {
+                    if (GUILayout.Button(new GUIContent("Strip " + strip[0].ToString("0"), "A dirt strip " + strip[0] + " × " + strip[1] + " m along your heading"), GUILayout.Width(80)))
+                    {
+                        Plan(TerrainWork.Strip(body, group, vessel.latitude, vessel.longitude, FlightGlobals.ship_heading, strip[0], strip[1]));
+                    }
+                }
+            }
+            GUILayout.EndHorizontal();
+        }
+
+        private static void Plan(TerrainWork work)
+        {
+            if (FootholdScenario.Instance.AddTerrainWork(work) != null)
+            {
+                Log.Screen(work.Title + " planned: " + work.HoursNeeded.ToString("0.#") + " hours of work");
+            }
+        }
+
+        private static string NearestOutpostGroup(CelestialBody body, Vector3d here)
+        {
+            foreach (Outpost outpost in FootholdScenario.Instance.Outposts.Where(o => o.bodyName == body.name))
+            {
+                foreach (TerrainWork work in outpost.terrainWorks)
+                {
+                    if (Vector3d.Distance(body.GetWorldSurfacePosition(work.latitude, work.longitude, work.altitude), here) < 1000d)
+                    {
+                        return outpost.groupName;
+                    }
+                }
+            }
+            return null;
+        }
+
+        private static string NewOutpostName(CelestialBody body)
+        {
+            string name = body.displayName.Replace("^N", "") + " Outpost";
+            string unique = name;
+            for (int i = 2; FootholdScenario.Instance.GetOutpost(body.name, unique) != null || KerbalKonstructs.API.GetGroupCenter(unique, body.name) != null; i++)
+            {
+                unique = name + " " + i;
+            }
+            return unique;
         }
 
         /// <summary>A construction site's progress: materials and engineer hours</summary>
