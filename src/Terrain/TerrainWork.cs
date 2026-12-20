@@ -52,6 +52,9 @@ namespace Foothold
 
         /// <summary>A short description: kind and size</summary>
         public string Title => (kind == TerrainWorkKind.Strip ? "Strip " : "Level area ") + length.ToString("0") + " × " + width.ToString("0") + " m";
+        /// <summary>The ground slab static (KK UUID) of a finished work, or null</summary>
+        public string slabUuid;
+
         /// <summary>The height map and decal radius used (when it was levelled)</summary>
         public string mapName;
         public double decalRadius;
@@ -113,8 +116,9 @@ namespace Foothold
 
 
         /// <summary>
-        /// Levels the ground: places the decals (save-game decals of the KK group). Called when the engineers finish
-        /// the work.
+        /// Levels the ground: places the decal (a save-game decal of the KK group) a little below and around the work,
+        /// for the rough shape of the terrain, and the ground slab on top, for the exact level ground (GroundSlabs
+        /// gives it the work's size). Called when the engineers finish the work.
         /// </summary>
         public bool Apply()
         {
@@ -129,12 +133,13 @@ namespace Foothold
                 return false;
             }
 
-            if (!ChooseMap(out mapName, out decalRadius))
+            double margin = FootholdSettings.slabDecalMargin;
+            if (!ChooseMap(length + 2d * margin, width + 2d * margin, out mapName, out decalRadius))
             {
                 Log.UserWarning("Terrain work " + id + ": no height map fits " + length + " × " + width + " m");
                 return false;
             }
-            string name = KerbalKonstructs.API.PlaceMapDecal(bodyName, latitude, longitude, decalRadius, mapName, null, altitude, 0d,
+            string name = KerbalKonstructs.API.PlaceMapDecal(bodyName, latitude, longitude, decalRadius, mapName, null, altitude - FootholdSettings.slabDecalSink, 0d,
                 heading, groupName, true, "Foothold_" + id, true);
             if (name != null)
             {
@@ -146,7 +151,22 @@ namespace Foothold
                 return false;
             }
             state = TerrainWorkState.Done;
+            PlaceSlab();
             return true;
+        }
+
+        public const string slabModel = "Foothold_GroundSlab";
+
+        /// <summary>Places the ground slab of a finished work (if it has none)</summary>
+        public bool PlaceSlab()
+        {
+            if (!string.IsNullOrEmpty(slabUuid) && KerbalKonstructs.API.getStaticInstanceByUUID(slabUuid) != null)
+            {
+                return true;
+            }
+            // on the terrain at the center; GroundSlabs builds its meshes at the work's own height
+            slabUuid = KerbalKonstructs.API.PlaceStatic(slabModel, bodyName, latitude, longitude, 0f, heading, false, groupName);
+            return slabUuid != null;
         }
 
 
@@ -160,6 +180,14 @@ namespace Foothold
                 KerbalKonstructs.API.RemoveMapDecal(name);
             }
             decalNames.Clear();
+            if (!string.IsNullOrEmpty(slabUuid))
+            {
+                if (KerbalKonstructs.API.getStaticInstanceByUUID(slabUuid) != null)
+                {
+                    KerbalKonstructs.API.RemoveStatic(slabUuid);
+                }
+                slabUuid = null;
+            }
             state = TerrainWorkState.Planned;
         }
 
@@ -169,7 +197,7 @@ namespace Foothold
         /// the decal size), the decal is at least minDecalRadius, and of those the map that gets the width closest wins.
         /// The decal covers a square of twice its radius.
         /// </summary>
-        private bool ChooseMap(out string map, out double radius)
+        private static bool ChooseMap(double length, double width, out string map, out double radius)
         {
             map = null;
             radius = 0d;
@@ -235,6 +263,10 @@ namespace Foothold
             {
                 node.AddValue("decal", name);
             }
+            if (!string.IsNullOrEmpty(slabUuid))
+            {
+                node.AddValue("slab", slabUuid);
+            }
         }
 
         internal static TerrainWork Load(ConfigNode node)
@@ -261,6 +293,7 @@ namespace Foothold
             work.mapName = node.GetValue("map");
             node.TryGetValue("decalRadius", ref work.decalRadius);
             work.decalNames.AddRange(node.GetValues("decal"));
+            work.slabUuid = node.GetValue("slab");
             return work;
         }
     }

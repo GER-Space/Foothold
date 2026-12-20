@@ -276,7 +276,7 @@ namespace Foothold
             GUILayout.Label("Work: " + work.HoursNeeded.ToString("0.#") + " engineer hours" +
                 (original != null && original.workDone > 0d ? " (" + Math.Min(original.workDone, work.HoursNeeded).ToString("0.#") + " done)" : ""));
             GUILayout.Label("<size=11>Drag the gizmo's arrows to move it (the up arrow sets the height), or its ring to turn it. " +
-                "The ground can only follow the terrain's grid; small works come out rough.</size>");
+                "When it's done, a ground slab with a sloped edge gives the exact level ground.</size>");
 
             GUILayout.BeginHorizontal();
             if (GUILayout.Button(original != null ? "Change" : "Plan"))
@@ -550,7 +550,7 @@ namespace Foothold
         // ------------------------------------------------------------------------------------------- preview
 
         /// <summary>Up, along the heading and across (to the right) at a spot</summary>
-        private static void Frame(CelestialBody body, Vector3d position, double heading, out Vector3d up, out Vector3d along, out Vector3d across)
+        internal static void Frame(CelestialBody body, Vector3d position, double heading, out Vector3d up, out Vector3d along, out Vector3d across)
         {
             up = (position - body.position).normalized;
             Vector3d north = Vector3d.Exclude(up, body.transform.up).normalized;

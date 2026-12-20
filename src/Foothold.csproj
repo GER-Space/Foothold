@@ -111,6 +111,7 @@
     <Compile Include="Recruitment\CrewCountPatch.cs" />
     <Compile Include="Simulation\ColonySimulation.cs" />
     <Compile Include="Simulation\ResourceScan.cs" />
+    <Compile Include="Terrain\GroundSlabs.cs" />
     <Compile Include="Terrain\TerrainMarkers.cs" />
     <Compile Include="Terrain\TerrainPlanner.cs" />
     <Compile Include="Terrain\TerrainWork.cs" />

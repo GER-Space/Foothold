@@ -231,6 +231,15 @@ class Static:
         self.white = _save_image("Foothold_White", self.out, np.ones((8, 8, 3)))
         print("%s: %d cells, %d outer edges, mask %d px (%.1f cm/px)" % (name, len(self.cells), n, self.mask_size, self.px * 100))
 
+    def set_square(self, half):
+        """A square footprint of 2 * half instead of hex cells (the ground slab)"""
+        self.cells = []
+        self.loop = [Vector((-half, -half, 0)), Vector((half, -half, 0)), Vector((half, half, 0)), Vector((-half, half, 0))]
+        self.offsets = mitred_offsets(self.loop)
+        self.half = half + SKIRT_OUT + 0.5
+        self.mask_size = 64
+        self.px = 2 * self.half / self.mask_size
+
     # --- meshes
 
     def build_ground(self):
@@ -240,6 +249,8 @@ class Static:
         n = len(self.loop)
         top = [bm.verts.new(v + Vector((0, 0, TOP))) for v in self.loop]
         foot = [bm.verts.new(v + self.offsets[i] * SKIRT_OUT + Vector((0, 0, TOP - SKIRT_DOWN))) for i, v in enumerate(self.loop)]
+        if not self.cells:
+            bm.faces.new(top)      # a footprint without hex cells (set_square): one top face
         base = [bm.verts.new(v + self.offsets[i] * SKIRT_OUT + Vector((0, 0, TOP - SKIRT_DOWN - FOUNDATION))) for i, v in enumerate(self.loop)]
         for i in range(n):
             j = (i + 1) % n
@@ -268,6 +279,8 @@ class Static:
         n = len(self.loop)
         top = [bm.verts.new(v + Vector((0, 0, TOP))) for v in self.loop]
         foot = [bm.verts.new(v + self.offsets[i] * SKIRT_OUT + Vector((0, 0, TOP - SKIRT_DOWN))) for i, v in enumerate(self.loop)]
+        if not self.cells:
+            bm.faces.new(top)      # a footprint without hex cells (set_square): one top face
         for i in range(n):
             j = (i + 1) % n
             bm.faces.new((top[i], foot[i], foot[j], top[j]))
