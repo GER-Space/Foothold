@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using KSP.UI.Screens;
@@ -247,9 +248,18 @@ namespace Foothold
                         continue;
                     }
                     GUILayout.BeginHorizontal();
-                    string state = work.state == TerrainWorkState.Done ? "levelled" :
-                        work.workDone.ToString("0.0") + "/" + work.HoursNeeded.ToString("0.#") + " h, " +
-                        Construction.WorkersAt(work, out int withoutTools).Count + " at work" + (withoutTools > 0 ? ", " + withoutTools + " without pickaxe and shovel" : "");
+                    string state = "levelled";
+                    if (work.state != TerrainWorkState.Done)
+                    {
+                        // game time: an engineer does one hour of work per hour, time warp speeds it up
+                        List<Construction.Worker> workers = Construction.WorkersAt(work, out int withoutTools);
+                        double rate = workers.Sum(w => w.rate);
+                        double left = Math.Max(0d, work.HoursNeeded - work.workDone);
+                        state = (100d * work.workDone / Math.Max(1e-6, work.HoursNeeded)).ToString("0.0") + " % of " + work.HoursNeeded.ToString("0.#") + " h, " +
+                            (rate > 0d ? workers.Count + " at work (" + rate.ToString("0.#") + " h/h), done in " + KSPUtil.PrintTimeCompact(left / rate * 3600d, false)
+                                       : "nobody at work") +
+                            (withoutTools > 0 ? ", " + withoutTools + " without pickaxe and shovel" : "");
+                    }
                     GUILayout.Label("  " + work.Title + ": " + state, GUILayout.Width(280));
                     if (work.state == TerrainWorkState.Planned && !TerrainPlanner.IsOpen &&
                         GUILayout.Button(new GUIContent("Edit", "Move, turn or resize it with the preview"), GUILayout.Width(45)))
