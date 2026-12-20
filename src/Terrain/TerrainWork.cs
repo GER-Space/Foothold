@@ -209,19 +209,8 @@ namespace Foothold
                 return true;
             }
             // on the terrain at the center; GroundSlabs builds its meshes at the work's own height
-            slabUuid = KerbalKonstructs.API.PlaceStatic(slabModel, bodyName, latitude, longitude, 0f, heading, false, groupName);
-            if (slabUuid == null)
-            {
-                return false;
-            }
-            // API.PlaceStatic doesn't keep the static in the save game (nor writes a config file): it would be gone
-            // after loading
-            KerbalKonstructs.Core.StaticInstance instance = KerbalKonstructs.API.getStaticInstanceByUUID(slabUuid);
-            if (instance != null)
-            {
-                instance.isInSavegame = true;
-            }
-            return true;
+            slabUuid = KerbalKonstructs.API.PlaceStatic(slabModel, bodyName, latitude, longitude, 0f, heading, false, groupName, inSavegame: true);
+            return slabUuid != null;
         }
 
 
