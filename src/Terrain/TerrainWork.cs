@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Foothold
 {
@@ -133,6 +134,18 @@ namespace Foothold
                 return false;
             }
 
+            if (!PlaceDecal(body))
+            {
+                return false;
+            }
+            state = TerrainWorkState.Done;
+            PlaceSlab();
+            return true;
+        }
+
+        /// <summary>Places the map decal (KK keeps it in the save game)</summary>
+        private bool PlaceDecal(CelestialBody body)
+        {
             double margin = FootholdSettings.slabDecalMargin;
             if (!ChooseMap(length + 2d * margin, width + 2d * margin, MinDecalRadius(body), out mapName, out decalRadius))
             {
@@ -141,18 +154,49 @@ namespace Foothold
             }
             string name = KerbalKonstructs.API.PlaceMapDecal(bodyName, latitude, longitude, decalRadius, mapName, null, altitude - FootholdSettings.slabDecalSink, 0d,
                 heading, groupName, true, "Foothold_" + id, true);
-            if (name != null)
-            {
-                decalNames.Add(name);
-            }
-            if (decalNames.Count == 0)
+            if (name == null)
             {
                 Log.UserWarning("Terrain work " + id + ": no map decal could be placed");
                 return false;
             }
-            state = TerrainWorkState.Done;
-            PlaceSlab();
+            decalNames.Add(name);
             return true;
+        }
+
+        /// <summary>
+        /// A finished work whose decal or slab is gone (not in the save game: an older Foothold or KK, or a save made
+        /// before the work was finished) gets them again
+        /// </summary>
+        public void Restore()
+        {
+            if (state != TerrainWorkState.Done)
+            {
+                return;
+            }
+            CelestialBody body = FlightGlobals.GetBodyByName(bodyName);
+            if (body == null)
+            {
+                return;
+            }
+            if (decalNames.Count == 0 || decalNames.Any(name => KerbalKonstructs.API.GetMapDecal(name) == null))
+            {
+                foreach (string name in decalNames.Where(name => KerbalKonstructs.API.GetMapDecal(name) != null))
+                {
+                    KerbalKonstructs.API.RemoveMapDecal(name);
+                }
+                decalNames.Clear();
+                if (PlaceDecal(body))
+                {
+                    Log.Normal("Terrain work " + id + ": map decal placed again");
+                }
+            }
+            if (string.IsNullOrEmpty(slabUuid) || KerbalKonstructs.API.getStaticInstanceByUUID(slabUuid) == null)
+            {
+                if (PlaceSlab())
+                {
+                    Log.Normal("Terrain work " + id + ": ground slab placed again");
+                }
+            }
         }
 
         public const string slabModel = "Foothold_GroundSlab";
@@ -166,7 +210,18 @@ namespace Foothold
             }
             // on the terrain at the center; GroundSlabs builds its meshes at the work's own height
             slabUuid = KerbalKonstructs.API.PlaceStatic(slabModel, bodyName, latitude, longitude, 0f, heading, false, groupName);
-            return slabUuid != null;
+            if (slabUuid == null)
+            {
+                return false;
+            }
+            // API.PlaceStatic doesn't keep the static in the save game (nor writes a config file): it would be gone
+            // after loading
+            KerbalKonstructs.Core.StaticInstance instance = KerbalKonstructs.API.getStaticInstanceByUUID(slabUuid);
+            if (instance != null)
+            {
+                instance.isInSavegame = true;
+            }
+            return true;
         }
 
 

@@ -15,7 +15,7 @@ namespace Foothold
     /// (slabDecalSink, slabDecalMargin), so it stays under the slab.
     /// The meshes are built from the work's own position in the planet's frame, so they don't depend on where KK put
     /// the static; they are built again when the static moved (KK places it on the terrain, which the decal lowers).
-    /// A finished work without a slab (from an older Foothold) gets one.
+    /// A finished work whose decal or slab is gone gets them again (TerrainWork.Restore), once per flight scene.
     /// </summary>
     [KSPAddon(KSPAddon.Startup.FlightAndKSC, false)]
     public class GroundSlabs : MonoBehaviour
@@ -33,6 +33,7 @@ namespace Foothold
         }
 
         private readonly Dictionary<string, Built> built = new Dictionary<string, Built>();
+        private readonly HashSet<string> restored = new HashSet<string>();
         private float nextCheck = 0f;
 
         private void OnDestroy()
@@ -60,12 +61,13 @@ namespace Foothold
             {
                 foreach (TerrainWork work in outpost.terrainWorks.Where(w => w.state == TerrainWorkState.Done))
                 {
+                    // once per scene: decal and slab that aren't there any more are placed again
+                    if (HighLogic.LoadedSceneIsFlight && restored.Add(work.id))
+                    {
+                        work.Restore();
+                    }
                     if (string.IsNullOrEmpty(work.slabUuid))
                     {
-                        if (HighLogic.LoadedSceneIsFlight)
-                        {
-                            work.PlaceSlab();
-                        }
                         continue;
                     }
                     StaticInstance instance = KerbalKonstructs.API.getStaticInstanceByUUID(work.slabUuid);
