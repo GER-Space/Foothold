@@ -34,6 +34,7 @@ namespace Foothold
             ColonistRecruitment.RemoveTraitFromRandomPick();
             // launches from a colony's pads: workshop, crew, ship parts and fuel in stock
             KerbalKonstructs.API.RegisterPreLaunchCheck(ColonyLaunches.CheckFor);
+            KerbalKonstructs.API.RegisterPreLaunchCheck(ColonyLaunches.FillCheckFor);
         }
     }
 }

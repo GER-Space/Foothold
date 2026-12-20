@@ -11,8 +11,9 @@ namespace Foothold
     /// or SPH (or at an off-world Space Center) like any other. A launch there:
     ///  - needs a working, staffed building that builds vessels (buildsVessels: the Construction Workshop),
     ///  - takes ship parts (shipPartsResource) from the colony's stock by the vessel's dry mass (shipPartsPerTon),
-    ///  - takes every resource the vessel carries from the stock (fuel, food, ...), except the free ones
-    ///    (freeLaunchResources: ElectricCharge, IntakeAir: made on board),
+    ///  - fills what the vessel carries (fuel, food, ore, ship parts as cargo, ...) from the stock, as far as it
+    ///    has it: short of something, the vessel rolls out partly filled (the pre-launch check says so and asks);
+    ///    the free resources (freeLaunchResources: ElectricCharge, IntakeAir: made on board) are always full,
     ///  - is launched without crew: the colony's residents board it in flight (Move out in the Foothold window),
     ///  - costs no funds: KSP's charge for the vessel is paid back.
     /// The pad's size and mass limits are KK's own launch site limits (KK's pre-launch checks).
@@ -83,12 +84,17 @@ namespace Foothold
         private static HashSet<string> FreeResources =>
             new HashSet<string>(FootholdSettings.freeLaunchResources.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Select(r => r.Trim()));
 
-        /// <summary>What a vessel takes from the colony's stock: ship parts by dry mass, and what it carries</summary>
-        public static Dictionary<string, double> Needs(ShipConstruct ship)
+        /// <summary>The ship parts a vessel's dry mass takes from the stock</summary>
+        public static double StructureParts(ShipConstruct ship)
+        {
+            ship.GetShipMass(out float dryMass, out float _);
+            return Math.Ceiling(dryMass * FootholdSettings.shipPartsPerTon);
+        }
+
+        /// <summary>What a vessel carries (fuel, cargo), without the free resources: filled from the stock</summary>
+        public static Dictionary<string, double> Cargo(ShipConstruct ship)
         {
             Dictionary<string, double> needs = new Dictionary<string, double>();
-            ship.GetShipMass(out float dryMass, out float _);
-            needs[FootholdSettings.shipPartsResource] = Math.Ceiling(dryMass * FootholdSettings.shipPartsPerTon);
             HashSet<string> free = FreeResources;
             foreach (Part part in ship.parts)
             {
@@ -125,16 +131,37 @@ namespace Foothold
             }
             if (ship != null)
             {
-                foreach (KeyValuePair<string, double> need in Needs(ship).Where(n => n.Value > 0d))
+                double parts = StructureParts(ship);
+                double stock = colony.resources.Amount(FootholdSettings.shipPartsResource);
+                if (stock + 1e-6 < parts)
                 {
-                    double stock = colony.resources.Amount(need.Key);
-                    if (stock + 1e-6 < need.Value)
-                    {
-                        problems.Add(need.Key + ": needs " + need.Value.ToString("0.#") + ", the colony has " + stock.ToString("0.#"));
-                    }
+                    problems.Add(FootholdSettings.shipPartsResource + " to build it: needs " + parts.ToString("0") + ", the colony has " + stock.ToString("0.#"));
                 }
             }
             return problems;
+        }
+
+        /// <summary>
+        /// How full each carried resource will be (0..1: what the stock has after the ship parts for the structure),
+        /// with only the ones that won't be full
+        /// </summary>
+        public static Dictionary<string, double> FillShares(Colony colony, ShipConstruct ship)
+        {
+            Dictionary<string, double> shares = new Dictionary<string, double>();
+            double structure = StructureParts(ship);
+            foreach (KeyValuePair<string, double> cargo in Cargo(ship).Where(c => c.Value > 0d))
+            {
+                double stock = colony.resources.Amount(cargo.Key);
+                if (cargo.Key == FootholdSettings.shipPartsResource)
+                {
+                    stock = Math.Max(0d, stock - structure);
+                }
+                if (stock + 1e-6 < cargo.Value)
+                {
+                    shares[cargo.Key] = Math.Max(0d, stock / cargo.Value);
+                }
+            }
+            return shares;
         }
 
         /// <summary>
@@ -149,18 +176,38 @@ namespace Foothold
                 return;
             }
             ColonySimulation.Advance(colony, Planetarium.GetUniversalTime());
-            Dictionary<string, double> needs = Needs(ship);
-            foreach (KeyValuePair<string, double> need in needs)
+            // KSP charged the vessel as it was built (full): that's what is paid back
+            float cost = ship.GetShipCosts(out float _, out float _, ShipConstruction.ShipManifest);
+            Dictionary<string, double> shares = FillShares(colony, ship);
+            Dictionary<string, double> needs = new Dictionary<string, double>();
+            needs[FootholdSettings.shipPartsResource] = colony.resources.Take(FootholdSettings.shipPartsResource, StructureParts(ship));
+            HashSet<string> free = FreeResources;
+            foreach (Part part in ship.parts)
             {
-                colony.resources.Take(need.Key, need.Value);
+                foreach (PartResource resource in part.Resources)
+                {
+                    if (resource.amount <= 0d || free.Contains(resource.resourceName))
+                    {
+                        continue;
+                    }
+                    // short of it: every tank gets the same share of what the vessel was built with
+                    if (shares.TryGetValue(resource.resourceName, out double share))
+                    {
+                        resource.amount *= share;
+                    }
+                    double taken = colony.resources.Take(resource.resourceName, resource.amount);
+                    resource.amount = taken;
+                    needs.TryGetValue(resource.resourceName, out double sum);
+                    needs[resource.resourceName] = sum + taken;
+                }
             }
             if (Funding.Instance != null)
             {
-                float cost = ship.GetShipCosts(out float _, out float _, ShipConstruction.ShipManifest);
                 Funding.Instance.AddFunds(cost, TransactionReasons.VesselRollout);
             }
             Log.Screen(ship.shipName + " built at " + colony.groupName + ": " +
-                string.Join(", ", needs.Where(n => n.Value > 0d).Select(n => n.Value.ToString("0.#") + " " + n.Key)));
+                string.Join(", ", needs.Where(n => n.Value > 0d).Select(n => n.Value.ToString("0.#") + " " + n.Key)) +
+                (shares.Count > 0 ? "; partly filled: " + string.Join(", ", shares.Select(s => s.Key + " " + (s.Value * 100d).ToString("0") + " %")) : ""));
         }
 
         /// <summary>The KK pre-launch check (registered once): only for a colony's launch sites</summary>
@@ -169,9 +216,49 @@ namespace Foothold
             Colony colony = ColonyOf(launchSiteName, out Building _);
             return colony != null ? new ColonyLaunchCheck(colony) : null;
         }
+
+        /// <summary>The second check: what won't be full (the player may launch anyway)</summary>
+        public static IPreFlightTest FillCheckFor(string launchSiteName)
+        {
+            Colony colony = ColonyOf(launchSiteName, out Building _);
+            return colony != null ? new ColonyFillCheck(colony) : null;
+        }
     }
 
-    /// <summary>KSP's pre-launch test for a launch from a colony: workshop, crew, ship parts and fuel in stock</summary>
+    /// <summary>KSP's pre-launch warning: the stock doesn't have all the vessel carries, it rolls out partly filled</summary>
+    public class ColonyFillCheck : IPreFlightTest
+    {
+        private readonly Colony colony;
+        private Dictionary<string, double> shares = new Dictionary<string, double>();
+
+        public ColonyFillCheck(Colony colony)
+        {
+            this.colony = colony;
+        }
+
+        public bool Test()
+        {
+            ShipConstruct ship = EditorLogic.fetch != null ? EditorLogic.fetch.ship : null;
+            if (ship == null)
+            {
+                return true;
+            }
+            ColonySimulation.Advance(colony, Planetarium.GetUniversalTime());
+            shares = ColonyLaunches.FillShares(colony, ship);
+            return shares.Count == 0;
+        }
+
+        public string GetWarningTitle() => "Not everything in stock at " + colony.groupName;
+
+        public string GetWarningDescription() => "The vessel rolls out partly filled with what the colony has:\n- " +
+            string.Join("\n- ", shares.Select(s => s.Key + ": " + (s.Value * 100d).ToString("0") + " % (" + colony.resources.Amount(s.Key).ToString("0.#") + " in stock)"));
+
+        public string GetProceedOption() => "Launch partly filled";
+
+        public string GetAbortOption() => "Back to the editor";
+    }
+
+    /// <summary>KSP's pre-launch test for a launch from a colony: workshop, crew and ship parts in stock</summary>
     public class ColonyLaunchCheck : IPreFlightTest
     {
         private readonly Colony colony;
