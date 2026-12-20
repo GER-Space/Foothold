@@ -245,8 +245,10 @@ namespace Foothold.UIKit
                 string tab = name;
                 buttons.Add(Kit.Button(bar, name, () => Show(tab), width: -1f, height: 30f));
             }
-            page = Kit.Scroll(parent, height, 6f);
-            windowBindings.Add(() => pageBindings.Update());
+            // the page's bindings first: the list rows they build change the height the scroll fits to
+            Bindings fit = new Bindings();
+            page = Kit.Scroll(parent, height, 6f, fit, 120f);
+            windowBindings.Add(() => { pageBindings.Update(); fit.Update(); });
             Show(selected != null && names.Contains(selected) ? selected : names.FirstOrDefault());
         }
 
@@ -262,6 +264,7 @@ namespace Foothold.UIKit
             Kit.Clear(page);
             builders[index](page, pageBindings);
             pageBindings.Update();
+            Canvas.ForceUpdateCanvases();
             for (int i = 0; i < buttons.Count; i++)
             {
                 TextMeshProUGUI label = buttons[i].GetComponentInChildren<TextMeshProUGUI>();

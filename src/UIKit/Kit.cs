@@ -232,11 +232,14 @@ namespace Foothold.UIKit
             return track;
         }
 
-        /// <summary>A scrolling area of a fixed height; returns its content column</summary>
-        public static RectTransform Scroll(Transform parent, float height, float spacing = 6f)
+        /// <summary>
+        /// A scrolling area; returns its content column. With bindings it is as tall as its content up to height
+        /// (shrinks with a short list), else always height.
+        /// </summary>
+        public static RectTransform Scroll(Transform parent, float height, float spacing = 6f, Bindings bindings = null, float minHeight = 60f)
         {
             RectTransform view = NewRect("Scroll", parent);
-            Size(view, height: height, flexWidth: 1f);
+            LayoutElement viewSize = Size(view, height: height, flexWidth: 1f);
             ScrollRect scroll = view.gameObject.AddComponent<ScrollRect>();
             scroll.horizontal = false;
             scroll.movementType = ScrollRect.MovementType.Clamped;
@@ -273,6 +276,17 @@ namespace Foothold.UIKit
             scrollbar.handleRect = handle;
             scrollbar.targetGraphic = Background(handle, null, Colors.Muted);
 
+            if (bindings != null)
+            {
+                bindings.Add(() =>
+                {
+                    float wanted = Mathf.Clamp(LayoutUtility.GetPreferredHeight(content), minHeight, height);
+                    if (Mathf.Abs(viewSize.preferredHeight - wanted) > 1f)
+                    {
+                        viewSize.preferredHeight = viewSize.minHeight = wanted;
+                    }
+                });
+            }
             scroll.viewport = viewport;
             scroll.content = content;
             scroll.verticalScrollbar = scrollbar;

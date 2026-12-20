@@ -57,7 +57,7 @@ namespace Foothold
             return BuildingDatabase.All
                 .Where(d => colony != null ? !(d.isCore && BuildingPlacement.CannotPlace(d, colony, vessel) != null) : d.isCore || !d.requiresColony)
                 .Where(d => filter == "All" || Kind(d) == filter)
-                .OrderBy(d => !d.isCore).ThenBy(d => Kind(d)).ThenBy(d => d.title);
+                .OrderBy(d => !d.isCore).ThenBy(d => Array.IndexOf(filters, Kind(d))).ThenBy(d => d.title);
         }
 
         protected override void Build(RectTransform content)
