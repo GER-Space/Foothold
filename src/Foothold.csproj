@@ -83,6 +83,10 @@
       <HintPath>$(KSPManaged)\UnityEngine.PhysicsModule.dll</HintPath>
       <Private>False</Private>
     </Reference>
+    <Reference Include="UnityEngine.UIModule">
+      <HintPath>$(KSPManaged)\UnityEngine.UIModule.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
     <Reference Include="UnityEngine.IMGUIModule">
       <HintPath>$(KSPManaged)\UnityEngine.IMGUIModule.dll</HintPath>
       <Private>False</Private>
@@ -119,6 +123,13 @@
     <Compile Include="Terrain\TerrainPlanner.cs" />
     <Compile Include="Terrain\TerrainWork.cs" />
     <Compile Include="UI\ColonyWindow.cs" />
+    <Compile Include="UI\ColonyWindowUI.cs" />
+    <Compile Include="UI\ColonyTexts.cs" />
+    <Compile Include="UI\BuildCatalogUI.cs" />
+    <Compile Include="UI\TerrainWindowUI.cs" />
+    <Compile Include="UI\FootholdUI.cs" />
+    <Compile Include="UIKit\Kit.cs" />
+    <Compile Include="UIKit\Window.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />

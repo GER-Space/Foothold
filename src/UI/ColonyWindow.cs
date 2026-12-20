@@ -23,6 +23,11 @@ namespace Foothold
 
         private void Start()
         {
+            // the new windows (FootholdUI) unless the old test window is wanted
+            if (!FootholdSettings.legacyWindow)
+            {
+                return;
+            }
             GameEvents.onGUIApplicationLauncherReady.Add(AddButton);
             if (ApplicationLauncher.Ready)
             {

@@ -78,6 +78,9 @@ namespace Foothold
         /// <summary>Recycling a vessel at a colony gives back this share of the ship parts its dry mass is worth</summary>
         public static double recycleFactor = 0.5d;
 
+        /// <summary>The old IMGUI test window instead of the new windows (debugging)</summary>
+        public static bool legacyWindow = false;
+
         /// <summary>
         /// Recycling in a hangar with room for the vessel: this much more of the ship parts (added to recycleFactor),
         /// taken apart over time: recycleHoursPerTon hours per ton of dry mass at full staff
@@ -123,6 +126,7 @@ namespace Foothold
                 node.TryGetValue("shipPartsPerTon", ref shipPartsPerTon);
                 node.TryGetValue("freeLaunchResources", ref freeLaunchResources);
                 node.TryGetValue("recycleFactor", ref recycleFactor);
+                node.TryGetValue("legacyWindow", ref legacyWindow);
                 node.TryGetValue("hangarRecycleBonus", ref hangarRecycleBonus);
                 node.TryGetValue("recycleHoursPerTon", ref recycleHoursPerTon);
                 node.TryGetValue("minDecalRadius", ref minDecalRadius);
