@@ -136,6 +136,10 @@ namespace Foothold
                 return false;
             }
 
+            if (VesselsInArea(body).Count > 0)
+            {
+                return false;
+            }
             if (!PlaceDecal(body))
             {
                 return false;
@@ -170,16 +174,23 @@ namespace Foothold
         /// A finished work whose decal or slab is gone (not in the save game: an older Foothold or KK, or a save made
         /// before the work was finished) gets them again
         /// </summary>
-        public void Restore()
+        public bool Restore()
         {
             if (state != TerrainWorkState.Done)
             {
-                return;
+                return true;
             }
             CelestialBody body = FlightGlobals.GetBodyByName(bodyName);
             if (body == null)
             {
-                return;
+                return true;
+            }
+            bool decalMissing = decalNames.Count == 0 || decalNames.Any(name => KerbalKonstructs.API.GetMapDecal(name) == null) ||
+                Math.Abs(decalMargin - DecalMargin(body)) > 0.5d;
+            bool slabMissing = string.IsNullOrEmpty(slabUuid) || KerbalKonstructs.API.getStaticInstanceByUUID(slabUuid) == null;
+            if ((decalMissing || slabMissing) && VesselsInArea(body).Count > 0)
+            {
+                return false;       // later, when nobody stands there
             }
             if (decalNames.Count == 0 || decalNames.Any(name => KerbalKonstructs.API.GetMapDecal(name) == null) ||
                 Math.Abs(decalMargin - DecalMargin(body)) > 0.5d)
@@ -201,6 +212,7 @@ namespace Foothold
                     Log.Normal("Terrain work " + id + ": ground slab placed again");
                 }
             }
+            return true;
         }
 
         public const string slabModel = "Foothold_GroundSlab";
@@ -345,6 +357,53 @@ namespace Foothold
                 return FootholdSettings.slabDecalMargin;
             }
             return 1.05d * VertexSpacing(body, latitude, longitude) + 6d;
+        }
+
+        /// <summary>
+        /// The ground the finished work changes: the decal's rectangle (the slab plus DecalMargin on each side, as
+        /// the chosen height map has it) and one vertex spacing beyond it, where the terrain triangles reach from a
+        /// levelled vertex to one that isn't. Half its length (along the heading) and width, in meters.
+        /// </summary>
+        public bool AffectedArea(CelestialBody body, out double halfLength, out double halfWidth)
+        {
+            halfLength = halfWidth = 0d;
+            if (body == null)
+            {
+                return false;
+            }
+            double margin = DecalMargin(body);
+            if (!ChooseMap(length + 2d * margin, width + 2d * margin, MinDecalRadius(body), out string map, out double radius))
+            {
+                return false;
+            }
+            string[] percent = map.Substring(map.LastIndexOf('_') + 1).Split('x');
+            double side = 2d * radius;
+            double spacing = VertexSpacing(body, latitude, longitude);
+            halfLength = side * double.Parse(percent[0]) / 200d + spacing;
+            halfWidth = side * double.Parse(percent[1]) / 200d + spacing;
+            return true;
+        }
+
+        /// <summary>Whether a spot (world position) is in the affected area, with buffer meters to spare</summary>
+        public bool InAffectedArea(CelestialBody body, Vector3d position, double buffer = 5d)
+        {
+            if (!AffectedArea(body, out double halfLength, out double halfWidth))
+            {
+                return false;
+            }
+            Vector3d middle = body.GetWorldSurfacePosition(latitude, longitude, altitude);
+            TerrainPlanner.Frame(body, middle, heading, out Vector3d _, out Vector3d along, out Vector3d across);
+            Vector3d delta = position - middle;
+            return Math.Abs(Vector3d.Dot(delta, along)) <= halfLength + buffer && Math.Abs(Vector3d.Dot(delta, across)) <= halfWidth + buffer;
+        }
+
+        /// <summary>
+        /// Landed vessels (and kerbals) in the affected area: they would be thrown when the terrain changes under them
+        /// </summary>
+        public List<Vessel> VesselsInArea(CelestialBody body)
+        {
+            return FlightGlobals.VesselsLoaded.Where(v => v.mainBody == body && (v.LandedOrSplashed || v.situation == Vessel.Situations.PRELAUNCH) &&
+                InAffectedArea(body, v.GetWorldPos3D())).ToList();
         }
 
         internal static double TerrainHeight(CelestialBody body, double latitude, double longitude)

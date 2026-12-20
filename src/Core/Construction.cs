@@ -49,7 +49,9 @@ namespace Foothold
                 return new List<Worker>();
             }
             Vector3d middle = body.GetWorldSurfacePosition(work.latitude, work.longitude, work.altitude);
-            double range = FootholdSettings.moveInRange + 0.5d * Math.Sqrt(work.length * work.length + work.width * work.width);
+            // from anywhere around the ground it changes: they have to stand outside it when the work is finished
+            double range = FootholdSettings.moveInRange + (work.AffectedArea(body, out double halfLength, out double halfWidth)
+                ? Math.Sqrt(halfLength * halfLength + halfWidth * halfWidth) : 0.5d * Math.Sqrt(work.length * work.length + work.width * work.width));
             return WorkersAt(work.bodyName, middle, range, FootholdSettings.terrainTools, out withoutTools);
         }
 
@@ -233,16 +235,33 @@ namespace Foothold
 
         private static void LevelGround(TerrainWork work, double hours)
         {
-            double rate = WorkersAt(work, out int _).Sum(w => w.rate);
-            if (rate <= 0d)
+            if (work.workDone < work.HoursNeeded - 1e-6)
+            {
+                double rate = WorkersAt(work, out int _).Sum(w => w.rate);
+                work.workDone = Math.Min(work.HoursNeeded, work.workDone + rate * hours);
+            }
+            if (work.workDone < work.HoursNeeded - 1e-6)
             {
                 return;
             }
-            work.workDone = Math.Min(work.HoursNeeded, work.workDone + rate * hours);
-            if (work.workDone >= work.HoursNeeded - 1e-6 && work.Apply())
+            CelestialBody body = FlightGlobals.GetBodyByName(work.bodyName);
+            List<Vessel> inArea = work.VesselsInArea(body);
+            if (inArea.Count > 0)
+            {
+                // the terrain would throw them: the work waits
+                if (Time.unscaledTime >= nextWaitMessage)
+                {
+                    nextWaitMessage = Time.unscaledTime + 15f;
+                    Log.Screen(work.Title + " is ready: move " + string.Join(", ", inArea.Select(v => v.vesselName)) + " out of the marked area to finish it");
+                }
+                return;
+            }
+            if (work.Apply())
             {
                 Log.Screen(work.groupName + ": " + work.Title + " is levelled");
             }
         }
+
+        private static float nextWaitMessage = 0f;
     }
 }

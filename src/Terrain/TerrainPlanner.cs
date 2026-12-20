@@ -42,11 +42,15 @@ namespace Foothold
         private float dragHeading;
 
         private LineRenderer outline;
+        private LineRenderer areaOutline;           // the ground the work changes: no vessels there when it's done
+        private List<Vessel> vesselsInArea = new List<Vessel>();
+        private double areaHalfLength, areaHalfWidth;
         private GameObject drape;
         private Mesh drapeMesh;
         private Material material, xray, lineMaterial;
         private bool dirty = true;
         private float nextRebuild = 0f;
+        private float nextVesselCheck = 0f;
 
         private double cutMax, fillMax, cutVolume, fillVolume, groundAtCenter;
 
@@ -115,6 +119,8 @@ namespace Foothold
             outline.material = lineMaterial;
             outline.startColor = outline.endColor = new Color(1f, 0.85f, 0.1f, 1f);
 
+            areaOutline = NewLine("Foothold terrain planner area", lineMaterial, AreaColor, 0.3f);
+
             drape = new GameObject("Foothold terrain planner preview");
             drape.transform.SetParent(body.transform, false);
             drapeMesh = new Mesh { name = "Foothold terrain preview" };
@@ -131,7 +137,7 @@ namespace Foothold
         public void Close()
         {
             DetachGizmos();
-            foreach (GameObject go in new[] { pivot, outline != null ? outline.gameObject : null, drape })
+            foreach (GameObject go in new[] { pivot, outline != null ? outline.gameObject : null, areaOutline != null ? areaOutline.gameObject : null, drape })
             {
                 if (go != null)
                 {
@@ -150,7 +156,8 @@ namespace Foothold
                 }
             }
             pivot = drape = null;
-            outline = null;
+            outline = areaOutline = null;
+            vesselsInArea.Clear();
             drapeMesh = null;
             material = xray = lineMaterial = null;
             work = null;
@@ -185,6 +192,11 @@ namespace Foothold
             {
                 Close();
                 return;
+            }
+            if (Time.unscaledTime >= nextVesselCheck)
+            {
+                nextVesselCheck = Time.unscaledTime + 1f;
+                vesselsInArea = work.VesselsInArea(body);
             }
             if (dirty && Time.unscaledTime >= nextRebuild)
             {
@@ -280,6 +292,12 @@ namespace Foothold
             GUILayout.Space(4);
             GUILayout.Label("<color=#ff6050>Cut</color>: up to " + cutMax.ToString("0.0") + " m, " + cutVolume.ToString("N0") + " m³" +
                 "     <color=#5090ff>Fill</color>: up to " + fillMax.ToString("0.0") + " m, " + fillVolume.ToString("N0") + " m³");
+            GUILayout.Label("<color=#ff8040>Changed ground</color>: " + (2d * areaHalfLength).ToString("0") + " × " + (2d * areaHalfWidth).ToString("0") +
+                " m (the terrain is levelled beyond the slab to its next vertices). No vessels may stand there when the work is finished.");
+            if (vesselsInArea.Count > 0)
+            {
+                GUILayout.Label("<color=#ff8040>In it now: " + string.Join(", ", vesselsInArea.Select(v => v.vesselName)) + "</color>");
+            }
             GUILayout.Label("Work: " + work.HoursNeeded.ToString("0.#") + " engineer hours" +
                 (original != null && original.workDone > 0d ? " (" + Math.Min(original.workDone, work.HoursNeeded).ToString("0.#") + " done)" : ""));
             GUILayout.Label("<size=11>Terrain detail level " + (body.pqsController?.maxLevel ?? 0) + ": map decals at least " +
@@ -659,6 +677,50 @@ namespace Foothold
             }
             outline.positionCount = points.Count;
             outline.SetPositions(points.ToArray());
+
+            // the changed ground
+            if (work.AffectedArea(body, out areaHalfLength, out areaHalfWidth))
+            {
+                Vector3[] area = GroundRectangle(body, middle, along, across, areaHalfLength, areaHalfWidth, lineLift);
+                areaOutline.positionCount = area.Length;
+                areaOutline.SetPositions(area);
+            }
+            vesselsInArea = work.VesselsInArea(body);
+        }
+
+        internal static readonly Color AreaColor = new Color(1f, 0.45f, 0.2f, 0.9f);
+
+        internal static LineRenderer NewLine(string name, Material material, Color color, float width)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(FlightGlobals.currentMainBody.transform, false);
+            LineRenderer line = go.AddComponent<LineRenderer>();
+            line.useWorldSpace = false;
+            line.loop = true;
+            line.widthMultiplier = width;
+            line.material = material;
+            line.startColor = line.endColor = color;
+            return line;
+        }
+
+        /// <summary>A rectangle lying on the ground (a point every few meters), in the body's frame</summary>
+        internal static Vector3[] GroundRectangle(CelestialBody body, Vector3d middle, Vector3d along, Vector3d across, double halfLength, double halfWidth, float lift)
+        {
+            List<Vector3> points = new List<Vector3>();
+            Vector2d[] corners = { new Vector2d(-halfLength, -halfWidth), new Vector2d(halfLength, -halfWidth), new Vector2d(halfLength, halfWidth), new Vector2d(-halfLength, halfWidth) };
+            for (int c = 0; c < 4; c++)
+            {
+                Vector2d a = corners[c], b = corners[(c + 1) % 4];
+                int steps = Math.Max(1, (int)((b - a).magnitude / 4d));
+                for (int k = 0; k < steps; k++)
+                {
+                    Vector2d p = a + (b - a) * ((double)k / steps);
+                    Vector3d flat = middle + along * p.x + across * p.y;
+                    double latitude = body.GetLatitude(flat), longitude = body.GetLongitude(flat);
+                    points.Add(body.transform.InverseTransformPoint(body.GetWorldSurfacePosition(latitude, longitude, GroundHeight(body, latitude, longitude) + lift)));
+                }
+            }
+            return points.ToArray();
         }
 
         /// <summary>

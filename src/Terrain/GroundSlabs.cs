@@ -62,9 +62,9 @@ namespace Foothold
                 foreach (TerrainWork work in outpost.terrainWorks.Where(w => w.state == TerrainWorkState.Done))
                 {
                     // once per scene: decal and slab that aren't there any more are placed again
-                    if (HighLogic.LoadedSceneIsFlight && restored.Add(work.id))
+                    if (HighLogic.LoadedSceneIsFlight && !restored.Contains(work.id) && work.Restore())
                     {
-                        work.Restore();
+                        restored.Add(work.id);
                     }
                     if (string.IsNullOrEmpty(work.slabUuid))
                     {

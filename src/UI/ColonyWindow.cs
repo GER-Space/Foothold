@@ -259,6 +259,11 @@ namespace Foothold
                             (rate > 0d ? workers.Count + " at work (" + rate.ToString("0.#") + " h/h), done in " + KSPUtil.PrintTime(left / rate * 3600d, 3, false)
                                        : "nobody at work") +
                             (withoutTools > 0 ? ", " + withoutTools + " without pickaxe and shovel" : "");
+                        if (left <= 1e-6)
+                        {
+                            List<Vessel> inArea = work.VesselsInArea(body);
+                            state = "ready" + (inArea.Count > 0 ? ": move <color=#ff8040>" + string.Join(", ", inArea.Select(v => v.vesselName)) + "</color> out of the marked area" : "");
+                        }
                     }
                     GUILayout.Label("  " + work.Title + ": " + state, GUILayout.Width(280));
                     if (work.state == TerrainWorkState.Planned && !TerrainPlanner.IsOpen &&

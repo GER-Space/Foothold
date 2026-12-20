@@ -127,6 +127,22 @@ namespace Foothold
             }
             line.positionCount = points.Count;
             line.SetPositions(points.ToArray());
+
+            // the ground the work will change (no vessels there when it's finished)
+            if (work.AffectedArea(body, out double halfLength, out double halfWidth))
+            {
+                GameObject areaObject = new GameObject("Foothold terrain work area " + work.id);
+                areaObject.transform.SetParent(go.transform, false);
+                LineRenderer area = areaObject.AddComponent<LineRenderer>();
+                area.useWorldSpace = false;
+                area.loop = true;
+                area.widthMultiplier = 0.25f;
+                area.material = material;
+                area.startColor = area.endColor = TerrainPlanner.AreaColor;
+                Vector3[] areaPoints = TerrainPlanner.GroundRectangle(body, center, along, across, halfLength, halfWidth, lift);
+                area.positionCount = areaPoints.Length;
+                area.SetPositions(areaPoints);
+            }
             return line;
         }
     }
