@@ -48,9 +48,9 @@ namespace Foothold
         /// <summary>Why a kerbal can't move into the colony, or null when they can</summary>
         public static string CannotMoveIn(Colony colony, ProtoCrewMember kerbal)
         {
-            if (kerbal.trait != FootholdSettings.colonistTrait)
+            if (kerbal.type == ProtoCrewMember.KerbalType.Tourist)
             {
-                return "only " + FootholdSettings.colonistTrait + "s settle";
+                return "tourists only visit";
             }
             if (colony.FreeBeds <= 0)
             {

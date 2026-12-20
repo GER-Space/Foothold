@@ -1,9 +1,11 @@
 namespace Foothold
 {
     /// <summary>
-    /// A colonist living in a colony. While they live there they are not in the game's crew roster: the colony keeps
+    /// A kerbal living in a colony. While they live there they are not in the game's crew roster: the colony keeps
     /// the kerbal (its roster entry, with experience and flight log) and gives it back when they move out. So life
     /// support mods and the astronaut complex don't count them, and the colony feeds them.
+    /// Every kerbal (but tourists) can live in a colony, take a bed and eat its food; only kerbals with the colonist
+    /// trait work in its buildings (CanWork).
     /// </summary>
     public class Colonist
     {
@@ -14,6 +16,12 @@ namespace Foothold
         public string work;
         /// <summary>The kerbal's roster entry (ProtoCrewMember.Save)</summary>
         public ConfigNode crew;
+
+        /// <summary>The kerbal's trait (Colonist, Pilot, Engineer, Scientist, ...)</summary>
+        public string Trait => crew?.GetValue("trait") ?? FootholdSettings.colonistTrait;
+
+        /// <summary>Only colonists work in the colony's buildings; other kerbals just live there</summary>
+        public bool CanWork => Trait == FootholdSettings.colonistTrait;
 
         internal void Save(ConfigNode node)
         {

@@ -83,7 +83,7 @@ namespace Foothold
             GUILayout.Label("<b>" + colony.groupName + "</b> on " + colony.bodyName + (colony.OnStrike ? "  <color=#ff6040>ON STRIKE</color>" : ""));
             GUILayout.Label("Beds: " + colony.colonists.Count(c => c.home != null) + " / " + colony.ColonistCapacity +
                 "    Jobs: " + colony.colonists.Count(c => c.work != null) + " / " + colony.Jobs +
-                "    Colonists: " + colony.colonists.Count);
+                "    Residents: " + colony.colonists.Count + " (" + colony.colonists.Count(c => c.CanWork) + " " + FootholdSettings.colonistTrait.ToLower() + "s)");
             GUILayout.Label("Food (" + LifeSupport.ProfileName + "): " + string.Join(", ", LifeSupport.Needs.Select(n =>
                 n.resource + " " + DaysLeft(colony, n))) + (colony.hungryDays > 0d ? "   hungry for " + colony.hungryDays.ToString("0.0") + " days" : ""));
 
@@ -153,7 +153,8 @@ namespace Foothold
             {
                 GUILayout.BeginHorizontal();
                 string home = colonist.home != null ? colony.GetBuilding(colonist.home)?.Definition?.title : "no bed";
-                string work = colonist.work != null ? colony.GetBuilding(colonist.work)?.Definition?.title : "no work";
+                string work = !colonist.CanWork ? colonist.Trait + ", doesn't work" :
+                    colonist.work != null ? colony.GetBuilding(colonist.work)?.Definition?.title : "no work";
                 GUILayout.Label("  " + colonist.name + " – " + home + ", " + work, GUILayout.Width(320));
                 GUI.enabled = seat != null;
                 if (GUILayout.Button("Move out", GUILayout.Width(80)))

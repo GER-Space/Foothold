@@ -83,7 +83,7 @@ namespace Foothold
                 {
                     colonist.home = null;
                 }
-                if (colonist.work != null && (colonist.home == null || !working.TryGetValue(colonist.work, out Building job) || job.Definition.jobs <= 0))
+                if (colonist.work != null && (!colonist.CanWork || colonist.home == null || !working.TryGetValue(colonist.work, out Building job) || job.Definition.jobs <= 0))
                 {
                     colonist.work = null;
                 }
@@ -110,7 +110,8 @@ namespace Foothold
                 }
                 colonist.home = habitat.uuid;
             }
-            foreach (Colonist colonist in colonists.Where(c => c.home != null && c.work == null))
+            // only colonists work; other kerbals just live here
+            foreach (Colonist colonist in colonists.Where(c => c.CanWork && c.home != null && c.work == null))
             {
                 Building job = working.Values.FirstOrDefault(b => Workers(b) < b.Definition.jobs);
                 if (job == null)
