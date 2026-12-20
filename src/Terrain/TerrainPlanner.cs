@@ -270,7 +270,7 @@ namespace Foothold
             {
                 Ahead(vessel, 15d + work.length / 2d, out work.latitude, out work.longitude);
                 work.heading = FlightGlobals.ship_heading;
-                work.altitude = TerrainWork.TerrainHeight(body, work.latitude, work.longitude);
+                work.altitude = GroundHeight(body, work.latitude, work.longitude);
                 PlacePivot();
                 AttachGizmo();
                 Changed();
