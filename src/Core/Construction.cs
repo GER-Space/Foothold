@@ -100,7 +100,8 @@ namespace Foothold
         private static bool HasTools(Vessel eva, string[] tools)
         {
             ModuleInventoryPart inventory = eva.rootPart?.FindModuleImplementing<ModuleInventoryPart>();
-            return inventory != null && tools.All(tool => inventory.ContainsPart(tool));
+            // KSP turns '_' into '.' in part names (PartLoader): Foothold_Pickaxe is the part Foothold.Pickaxe
+            return inventory != null && tools.All(tool => inventory.ContainsPart(tool) || inventory.ContainsPart(tool.Replace('_', '.')));
         }
 
         /// <summary>What a building costs to build, as text</summary>
