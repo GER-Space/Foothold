@@ -112,6 +112,7 @@
     <Compile Include="Simulation\ColonySimulation.cs" />
     <Compile Include="Simulation\ResourceScan.cs" />
     <Compile Include="Terrain\TerrainMarkers.cs" />
+    <Compile Include="Terrain\TerrainPlanner.cs" />
     <Compile Include="Terrain\TerrainWork.cs" />
     <Compile Include="UI\ColonyWindow.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />

@@ -78,6 +78,21 @@ namespace Foothold
             return Create(TerrainWorkKind.Strip, body, groupName, latitude, longitude, heading, Math.Max(length, width), width, altitude);
         }
 
+        /// <summary>A terrain work of any size: length along heading, width across</summary>
+        public static TerrainWork Make(TerrainWorkKind kind, CelestialBody body, string groupName, double latitude, double longitude,
+            float heading, double length, double width, double? altitude = null)
+        {
+            return Create(kind, body, groupName, latitude, longitude, heading, length, width, altitude);
+        }
+
+        /// <summary>A copy to edit (same id)</summary>
+        public TerrainWork Copy()
+        {
+            TerrainWork copy = (TerrainWork)MemberwiseClone();
+            copy.decalNames = new List<string>(decalNames);
+            return copy;
+        }
+
         private static TerrainWork Create(TerrainWorkKind kind, CelestialBody body, string groupName, double latitude, double longitude,
             float heading, double length, double width, double? altitude)
         {

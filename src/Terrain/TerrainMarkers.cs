@@ -54,15 +54,17 @@ namespace Foothold
                 }
                 foreach (TerrainWork work in outpost.terrainWorks)
                 {
-                    if (work.state != TerrainWorkState.Planned ||
+                    if (work.state != TerrainWorkState.Planned || work.id == TerrainPlanner.EditingId ||
                         Vector3d.Distance(body.GetWorldSurfacePosition(work.latitude, work.longitude, work.altitude), here) > showWithin)
                     {
                         continue;
                     }
-                    wanted.Add(work.id);
-                    if (!markers.ContainsKey(work.id) || markers[work.id] == null)
+                    // keyed by the geometry too, so a changed work gets a new outline
+                    string key = Key(work);
+                    wanted.Add(key);
+                    if (!markers.ContainsKey(key) || markers[key] == null)
                     {
-                        markers[work.id] = Outline(body, work);
+                        markers[key] = Outline(body, work);
                     }
                 }
             }
@@ -77,6 +79,12 @@ namespace Foothold
                     markers.Remove(id);
                 }
             }
+        }
+
+        private static string Key(TerrainWork work)
+        {
+            return work.id + "|" + work.latitude.ToString("R") + "|" + work.longitude.ToString("R") + "|" + work.heading.ToString("R") + "|" +
+                work.length.ToString("R") + "|" + work.width.ToString("R");
         }
 
         /// <summary>The work's rectangle, a point every few meters on the terrain</summary>

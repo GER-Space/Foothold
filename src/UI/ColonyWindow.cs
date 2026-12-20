@@ -250,7 +250,12 @@ namespace Foothold
                     string state = work.state == TerrainWorkState.Done ? "levelled" :
                         work.workDone.ToString("0.0") + "/" + work.HoursNeeded.ToString("0.#") + " h, " +
                         Construction.WorkersAt(work, out int withoutTools).Count + " at work" + (withoutTools > 0 ? ", " + withoutTools + " without pickaxe and shovel" : "");
-                    GUILayout.Label("  " + work.Title + ": " + state, GUILayout.Width(320));
+                    GUILayout.Label("  " + work.Title + ": " + state, GUILayout.Width(280));
+                    if (work.state == TerrainWorkState.Planned && !TerrainPlanner.IsOpen &&
+                        GUILayout.Button(new GUIContent("Edit", "Move, turn or resize it with the preview"), GUILayout.Width(45)))
+                    {
+                        TerrainPlanner.Open(null, work, colony?.groupName);
+                    }
                     if (GUILayout.Button(work.state == TerrainWorkState.Done ? new GUIContent("Undo", "Give the ground back") : new GUIContent("Cancel", "Forget the planned work"), GUILayout.Width(70)))
                     {
                         scenario.RemoveTerrainWork(work.id);
@@ -263,77 +268,37 @@ namespace Foothold
             {
                 return;
             }
+            if (TerrainPlanner.IsOpen)
+            {
+                GUILayout.Label("  Planning: see the terrain work window");
+                return;
+            }
             GUILayout.BeginHorizontal();
             if (colony != null)
             {
                 KerbalKonstructs.Core.GroupCenter center = KerbalKonstructs.API.GetGroupCenter(colony.groupName, colony.bodyName);
-                if (center?.gameObject != null)
+                if (center?.gameObject != null && GUILayout.Button(new GUIContent("Plan level ground…", "Level ground at the colony's center, with a preview to move and size it")))
                 {
                     Vector3d middle = center.gameObject.transform.position;
-                    GUILayout.Label("  Level around the colony:", GUILayout.Width(170));
-                    foreach (double size in new[] { 60d, 100d, 160d })
-                    {
-                        if (GUILayout.Button(size.ToString("0") + " m", GUILayout.Width(60)))
-                        {
-                            Plan(TerrainWork.Area(body, colony.groupName, body.GetLatitude(middle), body.GetLongitude(middle), size, 0f, body.GetAltitude(middle)));
-                        }
-                    }
+                    double latitude = body.GetLatitude(middle), longitude = body.GetLongitude(middle);
+                    TerrainPlanner.Open(TerrainWork.Make(TerrainWorkKind.Area, body, colony.groupName, latitude, longitude, 0f, 100d, 100d,
+                        TerrainWork.TerrainHeight(body, latitude, longitude)), null, colony.groupName);
                 }
             }
             else
             {
-                string group = NearestOutpostGroup(body, here) ?? NewOutpostName(body);
-                GUILayout.Label("  Here:", GUILayout.Width(50));
-                foreach (double size in new[] { 40d, 80d })
+                if (GUILayout.Button(new GUIContent("Plan level area…", "A level area in front of the vessel, with a preview to move and size it")))
                 {
-                    if (GUILayout.Button("Level " + size.ToString("0") + " m", GUILayout.Width(85)))
-                    {
-                        Plan(TerrainWork.Area(body, group, vessel.latitude, vessel.longitude, size, FlightGlobals.ship_heading));
-                    }
+                    TerrainPlanner.Ahead(vessel, 15d + 20d, out double latitude, out double longitude);
+                    TerrainPlanner.Open(TerrainWork.Make(TerrainWorkKind.Area, body, null, latitude, longitude, FlightGlobals.ship_heading, 40d, 40d), null, null);
                 }
-                foreach (double[] strip in new[] { new[] { 200d, 15d }, new[] { 400d, 25d } })
+                if (GUILayout.Button(new GUIContent("Plan strip…", "A dirt strip in front of the vessel along its heading, with a preview to move and size it")))
                 {
-                    if (GUILayout.Button(new GUIContent("Strip " + strip[0].ToString("0"), "A dirt strip " + strip[0] + " × " + strip[1] + " m along your heading"), GUILayout.Width(80)))
-                    {
-                        Plan(TerrainWork.Strip(body, group, vessel.latitude, vessel.longitude, FlightGlobals.ship_heading, strip[0], strip[1]));
-                    }
+                    TerrainPlanner.Ahead(vessel, 15d + 100d, out double latitude, out double longitude);
+                    TerrainPlanner.Open(TerrainWork.Make(TerrainWorkKind.Strip, body, null, latitude, longitude, FlightGlobals.ship_heading, 200d, 15d), null, null);
                 }
             }
             GUILayout.EndHorizontal();
-        }
-
-        private static void Plan(TerrainWork work)
-        {
-            if (FootholdScenario.Instance.AddTerrainWork(work) != null)
-            {
-                Log.Screen(work.Title + " planned: " + work.HoursNeeded.ToString("0.#") + " hours of work");
-            }
-        }
-
-        private static string NearestOutpostGroup(CelestialBody body, Vector3d here)
-        {
-            foreach (Outpost outpost in FootholdScenario.Instance.Outposts.Where(o => o.bodyName == body.name))
-            {
-                foreach (TerrainWork work in outpost.terrainWorks)
-                {
-                    if (Vector3d.Distance(body.GetWorldSurfacePosition(work.latitude, work.longitude, work.altitude), here) < 1000d)
-                    {
-                        return outpost.groupName;
-                    }
-                }
-            }
-            return null;
-        }
-
-        private static string NewOutpostName(CelestialBody body)
-        {
-            string name = body.displayName.Replace("^N", "") + " Outpost";
-            string unique = name;
-            for (int i = 2; FootholdScenario.Instance.GetOutpost(body.name, unique) != null || KerbalKonstructs.API.GetGroupCenter(unique, body.name) != null; i++)
-            {
-                unique = name + " " + i;
-            }
-            return unique;
         }
 
         /// <summary>A construction site's progress: materials and engineer hours</summary>
