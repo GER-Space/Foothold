@@ -96,6 +96,13 @@ namespace Foothold
                 List<Construction.Worker> engineers = Construction.EngineersAt(colony, out int withoutTools);
                 GUILayout.Label("  At work: " + (engineers.Count == 0 ? "nobody" : string.Join(", ", engineers.Select(e => e.name + " (" + e.rate.ToString("0.#") + " h/h)"))) +
                     (withoutTools > 0 ? "   <color=#ff9040>" + withoutTools + " without hammer and drill</color>" : ""));
+                if (engineers.Count == 0)
+                {
+                    foreach (string idle in Construction.IdleEngineers(colony))
+                    {
+                        GUILayout.Label("    <color=#ff9040>" + idle + "</color>");
+                    }
+                }
             }
             foreach (Building building in colony.buildings)
             {
@@ -257,7 +264,9 @@ namespace Foothold
                         double left = Math.Max(0d, work.HoursNeeded - work.workDone);
                         state = (100d * work.workDone / Math.Max(1e-6, work.HoursNeeded)).ToString("0.0") + " % of " + work.HoursNeeded.ToString("0.#") + " h, " +
                             (rate > 0d ? workers.Count + " at work (" + rate.ToString("0.#") + " h/h), done in " + KSPUtil.PrintTime(left / rate * 3600d, 3, false)
-                                       : "nobody at work") +
+                                       : "nobody at work" + string.Concat(Construction.IdleEngineers(work.bodyName,
+                                           body.GetWorldSurfacePosition(work.latitude, work.longitude, work.altitude), Construction.WorkRange(work, body))
+                                           .Select(idle => "; <color=#ff9040>" + idle + "</color>"))) +
                             (withoutTools > 0 ? ", " + withoutTools + " without pickaxe and shovel" : "");
                         if (left <= 1e-6)
                         {

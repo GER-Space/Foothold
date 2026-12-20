@@ -39,6 +39,61 @@ namespace Foothold
             return WorkersAt(colony.bodyName, center.gameObject.transform.position, FootholdSettings.moveInRange, FootholdSettings.buildTools, out withoutTools);
         }
 
+        /// <summary>
+        /// How far from a terrain work's middle engineers work on it: from anywhere around the ground it changes
+        /// (they have to stand outside it when the work is finished)
+        /// </summary>
+        public static double WorkRange(TerrainWork work, CelestialBody body)
+        {
+            return FootholdSettings.moveInRange + (work.AffectedArea(body, out double halfLength, out double halfWidth)
+                ? Math.Sqrt(halfLength * halfLength + halfWidth * halfWidth) : 0.5d * Math.Sqrt(work.length * work.length + work.width * work.width));
+        }
+
+        /// <summary>
+        /// Why engineers nearby don't work at a colony's sites: aboard a vessel (they work on EVA), or too far away
+        /// </summary>
+        public static List<string> IdleEngineers(Colony colony)
+        {
+            GroupCenter center = KerbalKonstructs.API.GetGroupCenter(colony.groupName, colony.bodyName);
+            if (center?.gameObject == null)
+            {
+                return new List<string>();
+            }
+            return IdleEngineers(colony.bodyName, center.gameObject.transform.position, FootholdSettings.moveInRange);
+        }
+
+        public static List<string> IdleEngineers(string bodyName, Vector3d middle, double range)
+        {
+            List<string> idle = new List<string>();
+            foreach (Vessel vessel in FlightGlobals.VesselsLoaded)
+            {
+                if (vessel.mainBody.name != bodyName)
+                {
+                    continue;
+                }
+                double distance = Vector3d.Distance(vessel.GetWorldPos3D(), middle);
+                foreach (ProtoCrewMember kerbal in vessel.GetVesselCrew().Where(k => k.experienceTrait?.TypeName == "Engineer"))
+                {
+                    if (!vessel.isEVA)
+                    {
+                        if (!vessel.FindPartModulesImplementing<FootholdConstructionMachine>().Any())
+                        {
+                            idle.Add(kerbal.name + " is aboard " + vessel.vesselName + " (engineers work on EVA)");
+                        }
+                    }
+                    else if (distance > range)
+                    {
+                        idle.Add(kerbal.name + " is " + distance.ToString("0") + " m away (within " + range.ToString("0") + " m)");
+                    }
+                    else if (!vessel.LandedOrSplashed && vessel.situation != Vessel.Situations.PRELAUNCH)
+                    {
+                        idle.Add(kerbal.name + " isn't standing on the ground");
+                    }
+                }
+            }
+            return idle;
+        }
+
         /// <summary>The engineers and machines at a terrain work now</summary>
         public static List<Worker> WorkersAt(TerrainWork work, out int withoutTools)
         {
@@ -49,9 +104,7 @@ namespace Foothold
                 return new List<Worker>();
             }
             Vector3d middle = body.GetWorldSurfacePosition(work.latitude, work.longitude, work.altitude);
-            // from anywhere around the ground it changes: they have to stand outside it when the work is finished
-            double range = FootholdSettings.moveInRange + (work.AffectedArea(body, out double halfLength, out double halfWidth)
-                ? Math.Sqrt(halfLength * halfLength + halfWidth * halfWidth) : 0.5d * Math.Sqrt(work.length * work.length + work.width * work.width));
+            double range = WorkRange(work, body);
             return WorkersAt(work.bodyName, middle, range, FootholdSettings.terrainTools, out withoutTools);
         }
 
