@@ -85,7 +85,7 @@ namespace Foothold
                     {
                         idle.Add(kerbal.name + " is " + distance.ToString("0") + " m away (within " + range.ToString("0") + " m)");
                     }
-                    else if (!vessel.LandedOrSplashed && vessel.situation != Vessel.Situations.PRELAUNCH)
+                    else if (!ColonistTransfer.OnGround(vessel))
                     {
                         idle.Add(kerbal.name + " isn't standing on the ground");
                     }
@@ -118,7 +118,7 @@ namespace Foothold
             withoutTools = 0;
             foreach (Vessel vessel in FlightGlobals.VesselsLoaded)
             {
-                if (vessel.mainBody.name != bodyName || (!vessel.LandedOrSplashed && vessel.situation != Vessel.Situations.PRELAUNCH) ||
+                if (vessel.mainBody.name != bodyName || (!ColonistTransfer.OnGround(vessel)) ||
                     Vector3d.Distance(vessel.GetWorldPos3D(), middle) > range)
                 {
                     continue;

@@ -22,7 +22,7 @@ namespace Foothold
         /// <summary>Why it can't work now, or null</summary>
         public string CannotWork()
         {
-            if (vessel == null || (!vessel.LandedOrSplashed && vessel.situation != Vessel.Situations.PRELAUNCH))
+            if (vessel == null || !ColonistTransfer.OnGround(vessel))
             {
                 return "not landed";
             }

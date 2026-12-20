@@ -402,7 +402,7 @@ namespace Foothold
         /// </summary>
         public List<Vessel> VesselsInArea(CelestialBody body)
         {
-            return FlightGlobals.VesselsLoaded.Where(v => v.mainBody == body && (v.LandedOrSplashed || v.situation == Vessel.Situations.PRELAUNCH) &&
+            return FlightGlobals.VesselsLoaded.Where(v => v.mainBody == body && ColonistTransfer.OnGround(v) &&
                 InAffectedArea(body, v.GetWorldPos3D())).ToList();
         }
 

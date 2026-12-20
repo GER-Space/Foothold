@@ -11,13 +11,32 @@ namespace Foothold
     /// </summary>
     public static class ColonistTransfer
     {
+        /// <summary>
+        /// On the ground: landed, splashed, standing on a launch site (PRELAUNCH: hasn't moved since it was put there),
+        /// or a kerbal on the ladder of a vessel that is (KSP counts a kerbal on a ladder as flying)
+        /// </summary>
+        public static bool OnGround(Vessel vessel)
+        {
+            if (vessel == null)
+            {
+                return false;
+            }
+            if (vessel.LandedOrSplashed || vessel.situation == Vessel.Situations.PRELAUNCH)
+            {
+                return true;
+            }
+            KerbalEVA eva = vessel.isEVA ? vessel.evaController : null;
+            Vessel ladder = eva != null && eva.OnALadder ? eva.LadderPart?.vessel : null;
+            return ladder != null && ladder != vessel && (ladder.LandedOrSplashed || ladder.situation == Vessel.Situations.PRELAUNCH);
+        }
+
         /// <summary>The colony within range of a landed vessel, or null</summary>
         public static Colony ColonyInRange(Vessel vessel)
         {
             // landed, splashed, or standing on a launch site (PRELAUNCH: a vessel or kerbal that hasn't moved since it
             // was put there)
             if (vessel == null || FootholdScenario.Instance == null ||
-                (!vessel.LandedOrSplashed && vessel.situation != Vessel.Situations.PRELAUNCH))
+                !OnGround(vessel))
             {
                 return null;
             }

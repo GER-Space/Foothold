@@ -37,7 +37,7 @@ namespace Foothold
             {
                 return "already placing a building";
             }
-            if (vessel == null || (!vessel.LandedOrSplashed && vessel.situation != Vessel.Situations.PRELAUNCH))
+            if (vessel == null || !ColonistTransfer.OnGround(vessel))
             {
                 return "land first";
             }

@@ -60,10 +60,19 @@ namespace Foothold
             window = GUILayout.Window(windowId, window, DrawWindow, "Foothold", GUILayout.Width(420));
         }
 
+        private int stateFrame = -1;
+        private Colony stateColony;
+
         private void DrawWindow(int id)
         {
+            // once per frame: the Layout and Repaint events must draw the same controls
+            if (Time.frameCount != stateFrame)
+            {
+                stateFrame = Time.frameCount;
+                stateColony = ColonistTransfer.ColonyInRange(FlightGlobals.ActiveVessel);
+            }
             Vessel vessel = FlightGlobals.ActiveVessel;
-            Colony colony = ColonistTransfer.ColonyInRange(vessel);
+            Colony colony = stateColony;
             if (colony == null)
             {
                 GUILayout.Label("No colony within " + FootholdSettings.moveInRange.ToString("0") + " m of a landed vessel.");
@@ -288,7 +297,7 @@ namespace Foothold
                 }
             }
 
-            if (!vessel.LandedOrSplashed && vessel.situation != Vessel.Situations.PRELAUNCH)
+            if (!ColonistTransfer.OnGround(vessel))
             {
                 return;
             }
