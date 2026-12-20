@@ -93,6 +93,7 @@
     <Compile Include="Config\FootholdSettings.cs" />
     <Compile Include="Core\Building.cs" />
     <Compile Include="Core\Colonist.cs" />
+    <Compile Include="Core\ColonyLaunches.cs" />
     <Compile Include="Core\Construction.cs" />
     <Compile Include="Core\ConstructionMachine.cs" />
     <Compile Include="Core\ConstructionVisuals.cs" />

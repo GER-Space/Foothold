@@ -167,6 +167,10 @@ namespace Foothold
             }
             resources.SetCapacities(capacities);
             AssignHomesAndJobs();
+            if (HighLogic.LoadedSceneIsFlight || HighLogic.LoadedScene == GameScenes.SPACECENTER)
+            {
+                ColonyLaunches.UpdateLaunchSites(this);
+            }
         }
 
 

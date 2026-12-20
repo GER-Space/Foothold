@@ -117,12 +117,14 @@ namespace Foothold
             BuildingDatabase.Load();
             KerbalKonstructs.API.OnStaticPlaced += OnStaticPlaced;
             KerbalKonstructs.API.OnStaticRemoved += OnStaticRemoved;
+            GameEvents.OnVesselRollout.Add(ColonyLaunches.OnRollout);
         }
 
         private void OnDestroy()
         {
             KerbalKonstructs.API.OnStaticPlaced -= OnStaticPlaced;
             KerbalKonstructs.API.OnStaticRemoved -= OnStaticRemoved;
+            GameEvents.OnVesselRollout.Remove(ColonyLaunches.OnRollout);
             if (Instance == this)
             {
                 Instance = null;

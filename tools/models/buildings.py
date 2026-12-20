@@ -9,6 +9,7 @@ can be laid out and tested before the real models exist.
     Foothold_Refinery_M    three tanks, a process hall, pipes and a chimney (7 cells)
     Foothold_Workshop_L    a large hangar with a door facing forward (+z in KK), offices and a gantry crane (19 cells)
     Foothold_Warehouse_M   a long hall with roller doors and stacked containers (7 cells)
+    Foothold_FuelDepot_M   four upright tanks, two monopropellant tanks and a pump house (7 cells)
 
 The ground is the same as the platforms' (asphalt top, concrete edge, terrain skirt, snap points); each part of a
 building has a convex mesh collider.
@@ -162,6 +163,20 @@ def warehouse():
     return s
 
 
+def fueldepot():
+    s = start("Foothold_FuelDepot_M", 1)
+    # four upright tanks (liquid fuel, oxidizer) and two lying ones (monopropellant), a pump house and pipes
+    for i, (x, y) in enumerate(((-8, -7), (-8, 7), (1, -7), (1, 7))):
+        s.add_part("tank%d" % i, WHITE, lambda bm, x=x, y=y: cylinder(bm, (x, y, T + 6), 3.6, 12, segments=24), smooth=True)
+        s.add_part("tanktop%d" % i, WHITE, lambda bm, x=x, y=y: dome(bm, (x, y, T + 12), 3.6), smooth=True)
+        s.add_part("band%d" % i, (0.85, 0.2, 0.15) if i % 2 else (0.2, 0.35, 0.75), lambda bm, x=x, y=y: cylinder(bm, (x, y, T + 9), 3.65, 1.2, segments=24), collider=False, smooth=True)
+    for i, y in enumerate((-4, 4)):
+        s.add_part("mono%d" % i, (0.95, 0.75, 0.10), lambda bm, y=y: cylinder(bm, (11, y, T + 2.4), 1.8, 8, segments=20, axis='X'), smooth=True)
+    s.add_part("pumps", GREY, lambda bm: box(bm, (-3.5, 0, T + 2), (5, 4, 4)))
+    s.add_part("pipe", GREY, lambda bm: cylinder(bm, (-3.5, 0, T + 0.6), 0.4, 18, segments=10, axis='Y'), collider=False, smooth=True)
+    return s
+
+
 BUILDINGS = [
     ("Core", core, "Colony Core", "A placeholder colony core: a hex tower with a glass dome and an antenna."),
     ("Habitat", habitat, "Habitat", "A placeholder habitat: a large dome and three small ones, joined by tubes."),
@@ -170,6 +185,7 @@ BUILDINGS = [
     ("Refinery", refinery, "Refinery", "A placeholder refinery: tanks, a process hall and a chimney."),
     ("Workshop", workshop, "Construction Workshop", "A placeholder construction workshop: a large hangar, offices and a gantry crane."),
     ("Warehouse", warehouse, "Warehouse", "A placeholder warehouse: a long hall with roller doors and stacked containers."),
+    ("FuelDepot", fueldepot, "Fuel Depot", "A placeholder fuel depot: four upright tanks, two monopropellant tanks and a pump house."),
 ]
 
 for key, make, title, description in BUILDINGS:

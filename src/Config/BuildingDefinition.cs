@@ -91,6 +91,32 @@ namespace Foothold
     /// What a KK model does in a colony: a FOOTHOLD_BUILDING config node. The building's static is a KK static of
     /// that model; the building covers a disk of grid cells around the static's cell.
     /// </summary>
+    /// <summary>
+    /// A building's KK launch site (LAUNCH_SITE node): the kind of vessels (VAB, SPH or Any) and the limits of what
+    /// can be launched there (0: no limit)
+    /// </summary>
+    public class LaunchSiteDefinition
+    {
+        public string type = "VAB";
+        public float maxMass = 0f;
+        public int maxParts = 0;
+        public float maxLength = 0f;
+        public float maxWidth = 0f;
+        public float maxHeight = 0f;
+
+        internal static LaunchSiteDefinition Load(ConfigNode node)
+        {
+            LaunchSiteDefinition site = new LaunchSiteDefinition();
+            site.type = node.GetValue("type") ?? site.type;
+            node.TryGetValue("maxMass", ref site.maxMass);
+            node.TryGetValue("maxParts", ref site.maxParts);
+            node.TryGetValue("maxLength", ref site.maxLength);
+            node.TryGetValue("maxWidth", ref site.maxWidth);
+            node.TryGetValue("maxHeight", ref site.maxHeight);
+            return site;
+        }
+    }
+
     public class BuildingDefinition
     {
         /// <summary>Unique name of the definition</summary>
@@ -123,6 +149,11 @@ namespace Foothold
         public List<Recipe> recipes = new List<Recipe>();
         public List<Mine> mines = new List<Mine>();
 
+        /// <summary>A launch site of the colony (a pad), or null</summary>
+        public LaunchSiteDefinition launchSite;
+        /// <summary>Builds vessels: a colony launches only with one of these working and staffed</summary>
+        public bool buildsVessels = false;
+
         /// <summary>Makes something colonists eat or drink: keeps working during a strike</summary>
         public bool MakesFood => recipes.Any(r => r.outputs.Any(o => LifeSupport.Resources.Contains(o.resource)));
 
@@ -146,6 +177,11 @@ namespace Foothold
             node.TryGetValue("colonistCapacity", ref definition.colonistCapacity);
             node.TryGetValue("jobs", ref definition.jobs);
             node.TryGetValue("requiresColony", ref definition.requiresColony);
+            node.TryGetValue("buildsVessels", ref definition.buildsVessels);
+            if (node.HasNode("LAUNCH_SITE"))
+            {
+                definition.launchSite = LaunchSiteDefinition.Load(node.GetNode("LAUNCH_SITE"));
+            }
             if (definition.isCore)
             {
                 definition.requiresColony = true;

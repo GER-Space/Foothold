@@ -34,6 +34,8 @@ namespace Foothold
         public Dictionary<string, double> delivered = new Dictionary<string, double>();
         /// <summary>Construction site: engineer hours done so far</summary>
         public double workDone = 0d;
+        /// <summary>The name of the building's KK launch site (a pad), or null</summary>
+        public string launchSiteName;
 
         public BuildingDefinition Definition => BuildingDatabase.GetByName(definitionName);
 
@@ -124,6 +126,10 @@ namespace Foothold
             node.AddValue("definition", definitionName);
             node.AddValue("cell", cell.ToString());
             node.AddValue("state", state.ToString());
+            if (!string.IsNullOrEmpty(launchSiteName))
+            {
+                node.AddValue("launchSite", launchSiteName);
+            }
             if (state == BuildingState.UnderConstruction)
             {
                 node.AddValue("workDone", workDone.ToString("R", System.Globalization.CultureInfo.InvariantCulture));
@@ -156,6 +162,7 @@ namespace Foothold
             HexCoord.TryParse(node.GetValue("cell"), out building.cell);
             node.TryGetEnum("state", ref building.state, BuildingState.Active);
             node.TryGetValue("workDone", ref building.workDone);
+            building.launchSiteName = node.GetValue("launchSite");
             foreach (ConfigNode deliveredNode in node.GetNodes("DELIVERED"))
             {
                 string resource = deliveredNode.GetValue("resource");

@@ -32,6 +32,8 @@ namespace Foothold
             FootholdSettings.Load();
             new Harmony("Foothold").PatchAll(typeof(FootholdStartup).Assembly);
             ColonistRecruitment.RemoveTraitFromRandomPick();
+            // launches from a colony's pads: workshop, crew, ship parts and fuel in stock
+            KerbalKonstructs.API.RegisterPreLaunchCheck(ColonyLaunches.CheckFor);
         }
     }
 }

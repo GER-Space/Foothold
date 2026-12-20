@@ -69,6 +69,12 @@ namespace Foothold
         /// <summary>The resource off-world launches use up, one unit per ton of dry mass.</summary>
         public static string shipPartsResource = "RocketParts";
 
+        /// <summary>Ship parts per ton of dry mass for a launch from a colony</summary>
+        public static double shipPartsPerTon = 1d;
+
+        /// <summary>Resources a vessel launched from a colony doesn't take from the stock (made on board)</summary>
+        public static string freeLaunchResources = "ElectricCharge, IntakeAir";
+
         private static bool loaded = false;
 
         internal static void Load()
@@ -104,6 +110,8 @@ namespace Foothold
                 node.TryGetValue("colonistApplicants", ref colonistApplicants);
                 node.TryGetValue("colonistHireBody", ref colonistHireBody);
                 node.TryGetValue("shipPartsResource", ref shipPartsResource);
+                node.TryGetValue("shipPartsPerTon", ref shipPartsPerTon);
+                node.TryGetValue("freeLaunchResources", ref freeLaunchResources);
                 node.TryGetValue("minDecalRadius", ref minDecalRadius);
                 node.TryGetValue("slabDecalSink", ref slabDecalSink);
                 node.TryGetValue("slabDecalMargin", ref slabDecalMargin);
