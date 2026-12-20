@@ -59,11 +59,12 @@ namespace Foothold
         public static double minDecalRadius = 0d;
 
         /// <summary>
-        /// Terrain work: the map decal levels the terrain this far below the ground slab (m), so the terrain stays
-        /// under the slab between its vertices; and this much wider on each side, under the slab's skirt.
+        /// Terrain work: the map decal levels the terrain this far below the ground slab (m), and this much wider on
+        /// each side (m). 0: worked out where the work is (TerrainWork.DecalMargin): the terrain's vertex spacing there
+        /// plus the slab's skirt, so every terrain triangle under the slab has all its corners levelled.
         /// </summary>
         public static double slabDecalSink = 0.5d;
-        public static double slabDecalMargin = 6d;
+        public static double slabDecalMargin = 0d;
 
         /// <summary>The resource off-world launches use up, one unit per ton of dry mass.</summary>
         public static string shipPartsResource = "RocketParts";

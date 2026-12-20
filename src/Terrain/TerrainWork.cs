@@ -59,6 +59,8 @@ namespace Foothold
         /// <summary>The height map and decal radius used (when it was levelled)</summary>
         public string mapName;
         public double decalRadius;
+        /// <summary>The margin the decal was placed with (a decal from another margin is placed again)</summary>
+        public double decalMargin;
 
         /// <summary>The rectangles of the maps in GameData/Foothold/MapDecals (tools/make_decal_maps.py): length, width in percent</summary>
         private static readonly int[] mapLengths = { 10, 20, 30, 50, 75, 100 };
@@ -146,7 +148,8 @@ namespace Foothold
         /// <summary>Places the map decal (KK keeps it in the save game)</summary>
         private bool PlaceDecal(CelestialBody body)
         {
-            double margin = FootholdSettings.slabDecalMargin;
+            double margin = DecalMargin(body);
+            decalMargin = margin;
             if (!ChooseMap(length + 2d * margin, width + 2d * margin, MinDecalRadius(body), out mapName, out decalRadius))
             {
                 Log.UserWarning("Terrain work " + id + ": no height map fits " + length + " × " + width + " m");
@@ -178,7 +181,8 @@ namespace Foothold
             {
                 return;
             }
-            if (decalNames.Count == 0 || decalNames.Any(name => KerbalKonstructs.API.GetMapDecal(name) == null))
+            if (decalNames.Count == 0 || decalNames.Any(name => KerbalKonstructs.API.GetMapDecal(name) == null) ||
+                Math.Abs(decalMargin - DecalMargin(body)) > 0.5d)
             {
                 foreach (string name in decalNames.Where(name => KerbalKonstructs.API.GetMapDecal(name) != null))
                 {
@@ -295,6 +299,54 @@ namespace Foothold
             return 1.1d * pqs.radius * Math.Tan(Math.Sqrt(2d) / (4d * Math.Pow(2d, pqs.maxLevel)));
         }
 
+        /// <summary>
+        /// The distance between the terrain's vertices at a spot at the finest level (m). The terrain is a cube with
+        /// its faces pushed out to the sphere (a gnomonic projection): a face's coordinates x, y run from -1 to 1 in
+        /// 2^maxLevel quads of 14 cells; one cell is 2 / (14 × 2^maxLevel) of them, and a step dx at x, y is
+        /// √(1 + y²) / (1 + x² + y²) × dx radians (along x; likewise along y).
+        /// </summary>
+        public static double VertexSpacing(CelestialBody body, double latitude, double longitude)
+        {
+            PQS pqs = body?.pqsController;
+            if (pqs == null)
+            {
+                return 0d;
+            }
+            Vector3d d = body.GetRelSurfaceNVector(latitude, longitude);
+            double ax = Math.Abs(d.x), ay = Math.Abs(d.y), az = Math.Abs(d.z);
+            double major = Math.Max(ax, Math.Max(ay, az)), u, v;
+            if (major == ax)
+            {
+                u = d.y / ax; v = d.z / ax;
+            }
+            else if (major == ay)
+            {
+                u = d.x / ay; v = d.z / ay;
+            }
+            else
+            {
+                u = d.x / az; v = d.y / az;
+            }
+            double cell = 2d / ((PQS.cacheSideVertCount - 1) * Math.Pow(2d, pqs.maxLevel));
+            double q = 1d + u * u + v * v;
+            double factor = Math.Max(Math.Sqrt(1d + v * v), Math.Sqrt(1d + u * u)) / q;
+            return pqs.radius * cell * factor;
+        }
+
+        /// <summary>
+        /// How much wider than the slab the decal levels the terrain on each side: the terrain is flat between its
+        /// vertices, so only a decal that reaches the next vertex beyond the slab's edge keeps every terrain triangle
+        /// under the slab below it; plus the skirt. The setting slabDecalMargin, if set, wins.
+        /// </summary>
+        public double DecalMargin(CelestialBody body)
+        {
+            if (FootholdSettings.slabDecalMargin > 0d)
+            {
+                return FootholdSettings.slabDecalMargin;
+            }
+            return 1.05d * VertexSpacing(body, latitude, longitude) + 6d;
+        }
+
         internal static double TerrainHeight(CelestialBody body, double latitude, double longitude)
         {
             if (body.pqsController == null)
@@ -324,6 +376,7 @@ namespace Foothold
             {
                 node.AddValue("map", mapName);
                 node.AddValue("decalRadius", decalRadius.ToString("R", inv));
+                node.AddValue("decalMargin", decalMargin.ToString("R", inv));
             }
             foreach (string name in decalNames)
             {
@@ -358,6 +411,7 @@ namespace Foothold
             node.TryGetValue("workDone", ref work.workDone);
             work.mapName = node.GetValue("map");
             node.TryGetValue("decalRadius", ref work.decalRadius);
+            node.TryGetValue("decalMargin", ref work.decalMargin);
             work.decalNames.AddRange(node.GetValues("decal"));
             work.slabUuid = node.GetValue("slab");
             return work;

@@ -122,6 +122,34 @@ namespace Foothold
                 meshCollider.sharedMesh = b.collider;
             }
             built[work.slabUuid] = b;
+            RefreshTerrainShader(slab);
+        }
+
+        private static readonly System.Reflection.MethodInfo applySettings =
+            typeof(KerbalKonstructs.GrassColor2).GetMethod("ApplySettings", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
+
+        /// <summary>
+        /// KK's terrain shader takes the terrain color and texture layers per vertex from the mesh (colors, uv3), which
+        /// KK samples when it sets the static up: the new mesh needs them again (KKTerrain.ApplySettings samples anew
+        /// because the vertex count changed)
+        /// </summary>
+        private static void RefreshTerrainShader(GameObject slab)
+        {
+            if (applySettings == null)
+            {
+                return;
+            }
+            foreach (KerbalKonstructs.GrassColor2 module in slab.GetComponentsInChildren<KerbalKonstructs.GrassColor2>(true))
+            {
+                try
+                {
+                    applySettings.Invoke(module, null);
+                }
+                catch (Exception e)
+                {
+                    Log.UserWarning("Ground slab: KK's terrain shader could not be set up again: " + (e.InnerException ?? e).Message);
+                }
+            }
         }
 
         /// <summary>
