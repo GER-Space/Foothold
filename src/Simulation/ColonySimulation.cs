@@ -53,14 +53,16 @@ namespace Foothold
                     resources.Add(mine.resource, mine.perDayPerPercent * abundance * 100d * days * efficiency);
                 }
 
+                // a workshop with vessels to take apart does that, and makes nothing else meanwhile
+                if (definition.buildsVessels && colony.disassemblies.Count > 0)
+                {
+                    Disassemble(colony, seconds / 3600d * efficiency);
+                    continue;
+                }
+
                 foreach (Recipe recipe in definition.recipes)
                 {
                     RunRecipe(resources, recipe, days * efficiency);
-                }
-
-                if (building.disassembly != null)
-                {
-                    Disassemble(colony, building, seconds / 3600d * efficiency);
                 }
             }
 
@@ -110,12 +112,12 @@ namespace Foothold
 
 
         /// <summary>
-        /// Takes a vessel apart for some hours: the ship parts come as the work goes on, as far as there's room in
-        /// the stock (without room the work waits)
+        /// The workshop takes the first vessel in line apart for some hours: the ship parts come as the work goes on,
+        /// as far as there's room in the stock (without room the work waits)
         /// </summary>
-        private static void Disassemble(Colony colony, Building hangar, double hours)
+        private static void Disassemble(Colony colony, double hours)
         {
-            Disassembly job = hangar.disassembly;
+            Disassembly job = colony.disassemblies[0];
             string parts = FootholdSettings.shipPartsResource;
             double hoursLeft = job.hoursNeeded - job.hoursDone;
             if (hoursLeft > 0d && hours > 0d)
@@ -137,7 +139,7 @@ namespace Foothold
             }
             if (job.Done)
             {
-                hangar.disassembly = null;
+                colony.disassemblies.RemoveAt(0);
                 Log.Screen(colony.groupName + ": " + job.vesselName + " is taken apart, " + job.partsDone.ToString("0") + " " + parts);
             }
         }

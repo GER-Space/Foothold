@@ -67,12 +67,26 @@ namespace Foothold
         private void DrawRecycling(Colony colony)
         {
             List<Vessel> candidates = Recycling.Candidates(colony);
-            if (candidates.Count == 0)
+            if (candidates.Count == 0 && colony.disassemblies.Count == 0)
             {
                 return;
             }
-            GUILayout.Label("<b>Recycling</b> (fuel and cargo into the stock, dry mass into " + FootholdSettings.shipPartsResource + " at " +
-                (FootholdSettings.recycleFactor * 100d).ToString("0") + " %)");
+            GUILayout.Label("<b>Recycling</b> (fuel and cargo into the stock at once; the workshop takes the vessel apart into " + FootholdSettings.shipPartsResource +
+                ": " + (FootholdSettings.recycleFactor * 100d).ToString("0") + " % of its dry mass, " +
+                ((FootholdSettings.recycleFactor + FootholdSettings.hangarRecycleBonus) * 100d).ToString("0") + " % in a hangar)");
+            for (int i = 0; i < colony.disassemblies.Count; i++)
+            {
+                Disassembly job = colony.disassemblies[i];
+                GUILayout.BeginHorizontal();
+                GUILayout.Label("  " + (i + 1) + ". " + job.vesselName + (job.hangar != null ? " (hangar)" : "") + ": " + (job.Progress * 100d).ToString("0") + " %, " +
+                    job.partsDone.ToString("0") + "/" + job.partsTotal.ToString("0") + " " + FootholdSettings.shipPartsResource + ", " +
+                    Math.Max(0d, job.hoursNeeded - job.hoursDone).ToString("0.#") + " h left at full staff", GUILayout.Width(320));
+                if (i > 0 && GUILayout.Button(new GUIContent("First", "Take this one apart next (the one in work waits)"), GUILayout.Width(60)))
+                {
+                    Recycling.MoveToFront(colony, job);
+                }
+                GUILayout.EndHorizontal();
+            }
             foreach (Vessel candidate in candidates)
             {
                 Dictionary<string, double> yield = Recycling.Yield(candidate);
@@ -81,11 +95,11 @@ namespace Foothold
                 string hangarReason = Recycling.CannotRecycleInHangar(colony, candidate);
                 double hangarParts = Math.Floor(Recycling.DryMass(candidate) * FootholdSettings.shipPartsPerTon * (FootholdSettings.recycleFactor + FootholdSettings.hangarRecycleBonus));
                 GUILayout.BeginHorizontal();
-                GUILayout.Label("  " + candidate.vesselName + ": " + parts.ToString("0") + " " + FootholdSettings.shipPartsResource + " now, " +
+                GUILayout.Label("  " + candidate.vesselName + ": " + parts.ToString("0") + " " + FootholdSettings.shipPartsResource + ", " +
                     hangarParts.ToString("0") + " in a hangar" + (yield.Count > 1 ? " + " + (yield.Count - 1) + " resource(s)" : "") +
                     (reason != null && hangarReason != null ? "  <color=#ff9040>" + (reason == hangarReason ? reason : reason + "; " + hangarReason) + "</color>" : ""), GUILayout.Width(300));
-                RecycleButton(candidate, "Recycle", "now, by the workshop", reason == null, () => Recycling.Recycle(colony, candidate));
-                RecycleButton(candidate, "Hangar", "into the hangar, taken apart over time for more ship parts", hangarReason == null, () => Recycling.RecycleInHangar(colony, candidate));
+                RecycleButton(candidate, "Recycle", "Taken apart by the workshop, in the open", reason == null, () => Recycling.Recycle(colony, candidate, false));
+                RecycleButton(candidate, "Hangar", "Into the hangar, taken apart by the workshop for more ship parts", hangarReason == null, () => Recycling.Recycle(colony, candidate, true));
                 GUILayout.EndHorizontal();
             }
         }
@@ -179,10 +193,14 @@ namespace Foothold
                     !building.Works ? "not connected" :
                     definition.jobs > 0 ? colony.Workers(building) + "/" + definition.jobs + " workers, " + (colony.Efficiency(building) * 100d).ToString("0") + "%" :
                     definition.colonistCapacity > 0 ? colony.Residents(building) + "/" + definition.colonistCapacity + " residents" : "works";
-                if (building.disassembly != null)
+                if (definition.buildsVessels && colony.disassemblies.Count > 0)
                 {
-                    state += ", taking " + building.disassembly.vesselName + " apart: " + (building.disassembly.Progress * 100d).ToString("0") + " %, " +
-                        building.disassembly.partsDone.ToString("0") + "/" + building.disassembly.partsTotal.ToString("0") + " " + FootholdSettings.shipPartsResource;
+                    state += ", taking " + colony.disassemblies[0].vesselName + " apart (nothing else meanwhile)";
+                }
+                Disassembly inHangar = colony.disassemblies.FirstOrDefault(j => j.hangar == building.uuid);
+                if (inHangar != null)
+                {
+                    state += ", holds " + inHangar.vesselName;
                 }
                 GUILayout.BeginHorizontal();
                 GUILayout.Label("  " + definition.title + ": " + state, GUILayout.Width(320));

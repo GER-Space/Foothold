@@ -18,6 +18,10 @@ namespace Foothold
         public List<Building> buildings = new List<Building>();
         public ResourceLedger resources = new ResourceLedger();
         public List<Colonist> colonists = new List<Colonist>();
+        /// <summary>
+        /// Vessels to take apart, in order: the workshop works on the first one and makes nothing else meanwhile
+        /// </summary>
+        public List<Disassembly> disassemblies = new List<Disassembly>();
         /// <summary>Days the colonists went without enough food (back to 0 once they are fed)</summary>
         public double hungryDays = 0d;
         /// <summary>Universal time the colony was simulated up to</summary>
@@ -189,6 +193,10 @@ namespace Foothold
                 colonist.Save(node.AddNode("COLONIST"));
             }
             resources.Save(node.AddNode("RESOURCES"));
+            foreach (Disassembly job in disassemblies)
+            {
+                job.Save(node.AddNode("DISASSEMBLY"));
+            }
         }
 
         internal static Colony Load(ConfigNode node)
@@ -224,6 +232,17 @@ namespace Foothold
             if (resourcesNode != null)
             {
                 colony.resources.Load(resourcesNode);
+            }
+            foreach (ConfigNode jobNode in node.GetNodes("DISASSEMBLY"))
+            {
+                colony.disassemblies.Add(Disassembly.Load(jobNode));
+            }
+            // from a hangar of an earlier version
+            foreach (ConfigNode buildingNode in node.GetNodes("BUILDING").Where(b => b.HasNode("DISASSEMBLY")))
+            {
+                Disassembly job = Disassembly.Load(buildingNode.GetNode("DISASSEMBLY"));
+                job.hangar = buildingNode.GetValue("uuid");
+                colony.disassemblies.Add(job);
             }
             colony.Refresh();
             return colony;

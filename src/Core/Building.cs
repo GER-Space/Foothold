@@ -36,8 +36,7 @@ namespace Foothold
         public double workDone = 0d;
         /// <summary>The name of the building's KK launch site (a pad), or null</summary>
         public string launchSiteName;
-        /// <summary>A vessel being taken apart in this building (a hangar), or null</summary>
-        public Disassembly disassembly;
+
 
         public BuildingDefinition Definition => BuildingDatabase.GetByName(definitionName);
 
@@ -132,7 +131,7 @@ namespace Foothold
             {
                 node.AddValue("launchSite", launchSiteName);
             }
-            disassembly?.Save(node.AddNode("DISASSEMBLY"));
+
             if (state == BuildingState.UnderConstruction)
             {
                 node.AddValue("workDone", workDone.ToString("R", System.Globalization.CultureInfo.InvariantCulture));
@@ -166,10 +165,7 @@ namespace Foothold
             node.TryGetEnum("state", ref building.state, BuildingState.Active);
             node.TryGetValue("workDone", ref building.workDone);
             building.launchSiteName = node.GetValue("launchSite");
-            if (node.HasNode("DISASSEMBLY"))
-            {
-                building.disassembly = Disassembly.Load(node.GetNode("DISASSEMBLY"));
-            }
+
             foreach (ConfigNode deliveredNode in node.GetNodes("DELIVERED"))
             {
                 string resource = deliveredNode.GetValue("resource");
