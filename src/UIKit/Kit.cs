@@ -72,8 +72,9 @@ namespace Foothold.UIKit
         public static LayoutElement Size(Component component, float width = -1f, float height = -1f, float flexWidth = -1f, float flexHeight = -1f)
         {
             LayoutElement layout = component.gameObject.GetComponent<LayoutElement>() ?? component.gameObject.AddComponent<LayoutElement>();
-            if (width >= 0f) { layout.preferredWidth = width; layout.minWidth = width; }
-            if (height >= 0f) { layout.preferredHeight = height; layout.minHeight = height; }
+            // a fixed size doesn't grow (a layout group would pass on its children's flexible size otherwise)
+            if (width >= 0f) { layout.preferredWidth = width; layout.minWidth = width; if (flexWidth < 0f) layout.flexibleWidth = 0f; }
+            if (height >= 0f) { layout.preferredHeight = height; layout.minHeight = height; if (flexHeight < 0f) layout.flexibleHeight = 0f; }
             if (flexWidth >= 0f) { layout.flexibleWidth = flexWidth; }
             if (flexHeight >= 0f) { layout.flexibleHeight = flexHeight; }
             return layout;

@@ -33,6 +33,7 @@ namespace Foothold
 
         protected override string Name => "Foothold.Colony";
         protected override float Width => 720f;
+        protected override Vector2 DefaultPosition => new Vector2(-420f, 260f);
         protected override string Title => colony != null ? colony.groupName + "  <size=12><color=" + Kit.RichHex(Kit.Colors.Muted) + ">on " + colony.bodyName + "</color></size>" : "Foothold";
 
         public static Colony CurrentColony() => ColonistTransfer.ColonyInRange(FlightGlobals.ActiveVessel);

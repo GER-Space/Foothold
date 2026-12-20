@@ -81,7 +81,7 @@ namespace Foothold.UIKit
             titleLabel = Kit.Label(titleBar, Title, 15f, Kit.Colors.Accent, true, flex: true);
             titleLabel.enableWordWrapping = false;
             BuildTitleButtons(titleBar);
-            Kit.Button(titleBar, "✕", Close, width: 28f, height: 26f);
+            Kit.Button(titleBar, "X", Close, width: 28f, height: 26f);
             DragHandle drag = titleBar.gameObject.AddComponent<DragHandle>();
             drag.window = root;
             Kit.Background(titleBar, null, new Color(0f, 0f, 0f, 0.001f));

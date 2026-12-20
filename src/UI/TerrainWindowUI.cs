@@ -13,7 +13,7 @@ namespace Foothold
     {
         protected override string Name => "Foothold.Terrain";
         protected override float Width => 620f;
-        protected override Vector2 DefaultPosition => new Vector2(-60f, 40f);
+        protected override Vector2 DefaultPosition => new Vector2(330f, 260f);
         protected override string Title => "Terrain work";
 
         private IEnumerable<TerrainWork> Works()

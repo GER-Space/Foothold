@@ -20,7 +20,7 @@ namespace Foothold
 
         protected override string Name => "Foothold.Catalog";
         protected override float Width => 820f;
-        protected override Vector2 DefaultPosition => new Vector2(40f, 80f);
+        protected override Vector2 DefaultPosition => new Vector2(430f, 260f);
         protected override string Title
         {
             get
