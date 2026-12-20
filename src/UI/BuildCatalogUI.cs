@@ -95,7 +95,7 @@ namespace Foothold
                     BuildingDefinition definition = d;
                     RectTransform card = Kit.Column(row, 2f, 8, "Card");
                     Kit.Background(card, Kit.Skin?.box?.normal?.background, d == selected ? Kit.Colors.Selected : Kit.Colors.Row);
-                    Kit.Size(card, width: 168f, height: 64f);
+                    Kit.Size(card, width: 160f, height: 64f);
                     Kit.Label(card, d.title, 13f, d == selected ? Kit.Colors.Accent : Kit.Colors.Text, true);
                     Kit.Label(card, Size(d), 11f, Kit.Colors.Muted);
                     UnityEngine.UI.Button pick = card.gameObject.AddComponent<UnityEngine.UI.Button>();
