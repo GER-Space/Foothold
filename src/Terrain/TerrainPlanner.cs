@@ -275,6 +275,8 @@ namespace Foothold
                 "     <color=#5090ff>Fill</color>: up to " + fillMax.ToString("0.0") + " m, " + fillVolume.ToString("N0") + " m³");
             GUILayout.Label("Work: " + work.HoursNeeded.ToString("0.#") + " engineer hours" +
                 (original != null && original.workDone > 0d ? " (" + Math.Min(original.workDone, work.HoursNeeded).ToString("0.#") + " done)" : ""));
+            GUILayout.Label("<size=11>Terrain detail level " + (body.pqsController?.maxLevel ?? 0) + ": map decals at least " +
+                TerrainWork.MinDecalRadius(body).ToString("0") + " m radius</size>");
             GUILayout.Label("<size=11>Drag the gizmo's arrows to move it (the up arrow sets the height), or its ring to turn it. " +
                 "When it's done, a ground slab with a sloped edge gives the exact level ground.</size>");
 

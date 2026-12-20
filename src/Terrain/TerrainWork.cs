@@ -134,7 +134,7 @@ namespace Foothold
             }
 
             double margin = FootholdSettings.slabDecalMargin;
-            if (!ChooseMap(length + 2d * margin, width + 2d * margin, out mapName, out decalRadius))
+            if (!ChooseMap(length + 2d * margin, width + 2d * margin, MinDecalRadius(body), out mapName, out decalRadius))
             {
                 Log.UserWarning("Terrain work " + id + ": no height map fits " + length + " × " + width + " m");
                 return false;
@@ -197,12 +197,12 @@ namespace Foothold
         /// the decal size), the decal is at least minDecalRadius, and of those the map that gets the width closest wins.
         /// The decal covers a square of twice its radius.
         /// </summary>
-        private static bool ChooseMap(double length, double width, out string map, out double radius)
+        private static bool ChooseMap(double length, double width, double minRadius, out string map, out double radius)
         {
             map = null;
             radius = 0d;
             double bestError = double.MaxValue;
-            double minSide = 2d * FootholdSettings.minDecalRadius;
+            double minSide = 2d * minRadius;
             foreach (int l in mapLengths)
             {
                 double side = length * 100d / l;
@@ -228,6 +228,28 @@ namespace Foothold
             return map != null;
         }
 
+
+        /// <summary>
+        /// The smallest map decal radius that always shows on a planet. KSP's map decal only works on the terrain
+        /// quads whose center is within 4 × atan(radius / planet radius) of the decal's center (PQSMod_MapDecal:
+        /// inclusionAngle, OnQuadPreBuild). The quads of the finest level are largest in the middle of the six cube
+        /// faces: 2 / 2^maxLevel radians across, their corners √2 / 2^maxLevel from their center. So a decal anywhere
+        /// in such a quad reaches its center when radius ≥ R × tan(√2 / (4 × 2^maxLevel)) ≈ 0.354 R / 2^maxLevel;
+        /// with 10 % to spare. The setting minDecalRadius, if set, wins.
+        /// </summary>
+        public static double MinDecalRadius(CelestialBody body)
+        {
+            if (FootholdSettings.minDecalRadius > 0d)
+            {
+                return FootholdSettings.minDecalRadius;
+            }
+            PQS pqs = body?.pqsController;
+            if (pqs == null)
+            {
+                return 100d;
+            }
+            return 1.1d * pqs.radius * Math.Tan(Math.Sqrt(2d) / (4d * Math.Pow(2d, pqs.maxLevel)));
+        }
 
         internal static double TerrainHeight(CelestialBody body, double latitude, double longitude)
         {

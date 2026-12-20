@@ -53,10 +53,10 @@ namespace Foothold
         public static string colonistHireBody = "";
 
         /// <summary>
-        /// Smallest map decal radius (meters) that still shows on the terrain: terrain work smaller than this is a white
-        /// shape inside a decal of this size (cull black leaves the rest of the decal alone).
+        /// Smallest map decal radius (meters): terrain work smaller than this is a white shape inside a decal of this
+        /// size (cull black leaves the rest of the decal alone). 0: worked out per planet (TerrainWork.MinDecalRadius).
         /// </summary>
-        public static double minDecalRadius = 100d;
+        public static double minDecalRadius = 0d;
 
         /// <summary>
         /// Terrain work: the map decal levels the terrain this far below the ground slab (m), so the terrain stays
