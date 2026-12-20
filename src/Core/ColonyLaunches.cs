@@ -19,11 +19,24 @@ namespace Foothold
     /// </summary>
     public static class ColonyLaunches
     {
-        /// <summary>Gives a colony's finished pads their KK launch sites (once) and remembers the site names</summary>
+        /// <summary>
+        /// Gives a colony's finished buildings their KK parts (once): launch sites for pads (remembering the site
+        /// names), facilities (FACILITY: a Hangar, ...)
+        /// </summary>
         public static void UpdateLaunchSites(Colony colony)
         {
             foreach (Building building in colony.buildings)
             {
+                ConfigNode facility = building.Definition?.facility;
+                if (facility != null && building.state == BuildingState.Active && KerbalKonstructs.API.getStaticInstanceByUUID(building.uuid) != null &&
+                    KerbalKonstructs.API.GetFacilityType(building.uuid) == null)
+                {
+                    if (KerbalKonstructs.API.AddFacility(building.uuid, facility.GetValue("FacilityType"), facility))
+                    {
+                        Log.UserInfo(colony.groupName + ": " + building.Definition.title + " is a KK " + facility.GetValue("FacilityType") + " now");
+                    }
+                }
+
                 LaunchSiteDefinition definition = building.Definition?.launchSite;
                 if (definition == null || building.state != BuildingState.Active || KerbalKonstructs.API.getStaticInstanceByUUID(building.uuid) == null)
                 {

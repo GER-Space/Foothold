@@ -151,8 +151,10 @@ namespace Foothold
 
         /// <summary>A launch site of the colony (a pad), or null</summary>
         public LaunchSiteDefinition launchSite;
-        /// <summary>Builds vessels: a colony launches only with one of these working and staffed</summary>
+        /// <summary>Builds vessels: a colony launches (and recycles) only with one of these working and staffed</summary>
         public bool buildsVessels = false;
+        /// <summary>A KK facility of the building (FACILITY node: FacilityType and its settings, e.g. a Hangar), or null</summary>
+        public ConfigNode facility;
 
         /// <summary>Makes something colonists eat or drink: keeps working during a strike</summary>
         public bool MakesFood => recipes.Any(r => r.outputs.Any(o => LifeSupport.Resources.Contains(o.resource)));
@@ -178,6 +180,10 @@ namespace Foothold
             node.TryGetValue("jobs", ref definition.jobs);
             node.TryGetValue("requiresColony", ref definition.requiresColony);
             node.TryGetValue("buildsVessels", ref definition.buildsVessels);
+            if (node.HasNode("FACILITY") && node.GetNode("FACILITY").HasValue("FacilityType"))
+            {
+                definition.facility = node.GetNode("FACILITY").CreateCopy();
+            }
             if (node.HasNode("LAUNCH_SITE"))
             {
                 definition.launchSite = LaunchSiteDefinition.Load(node.GetNode("LAUNCH_SITE"));

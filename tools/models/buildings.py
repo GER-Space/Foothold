@@ -9,6 +9,7 @@ can be laid out and tested before the real models exist.
     Foothold_Refinery_M    three tanks, a process hall, pipes and a chimney (7 cells)
     Foothold_Workshop_L    a large hangar with a door facing forward (+z in KK), offices and a gantry crane (19 cells)
     Foothold_Warehouse_M   a long hall with roller doors and stacked containers (7 cells)
+    Foothold_Hangar_M      a vaulted hall with a large door to the front, a KK hangar (7 cells)
     Foothold_FuelDepot_M   four upright tanks, two monopropellant tanks and a pump house (7 cells)
 
 The ground is the same as the platforms' (asphalt top, concrete edge, terrain skirt, snap points); each part of a
@@ -163,6 +164,16 @@ def warehouse():
     return s
 
 
+def hangar():
+    # a vaulted hall open to the front (+y): vessels roll in; the KK hangar facility stores them
+    s = start("Foothold_Hangar_M", 1)
+    s.add_part("hall", LIGHT, lambda bm: vault(bm, (0, -2, T), 10, 22, axis='Y', segments=24), smooth=True)
+    s.add_part("door", (0.95, 0.75, 0.10), lambda bm: box(bm, (0, 9.1, T + 4.5), (12, 0.4, 9)), collider=False)
+    s.add_part("door_frame", GREY, lambda bm: box(bm, (0, 9.0, T + 9.6), (14, 0.6, 1.0)), collider=False)
+    s.add_part("apron_light", LIGHTS, lambda bm: box(bm, (0, 9.3, T + 10.4), (6, 0.2, 0.3)), shader="KSP/Unlit", collider=False)
+    return s
+
+
 def fueldepot():
     s = start("Foothold_FuelDepot_M", 1)
     # four upright tanks (liquid fuel, oxidizer) and two lying ones (monopropellant), a pump house and pipes
@@ -185,6 +196,7 @@ BUILDINGS = [
     ("Refinery", refinery, "Refinery", "A placeholder refinery: tanks, a process hall and a chimney."),
     ("Workshop", workshop, "Construction Workshop", "A placeholder construction workshop: a large hangar, offices and a gantry crane."),
     ("Warehouse", warehouse, "Warehouse", "A placeholder warehouse: a long hall with roller doors and stacked containers."),
+    ("Hangar", hangar, "Hangar", "A placeholder hangar: a vaulted hall with a large door; a KK hangar that stores vessels."),
     ("FuelDepot", fueldepot, "Fuel Depot", "A placeholder fuel depot: four upright tanks, two monopropellant tanks and a pump house."),
 ]
 

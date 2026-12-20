@@ -60,6 +60,47 @@ namespace Foothold
             window = GUILayout.Window(windowId, window, DrawWindow, "Foothold", GUILayout.Width(420));
         }
 
+        private Guid recycleConfirm = Guid.Empty;
+        private float recycleConfirmUntil = 0f;
+
+        /// <summary>Vessels at the colony that can be recycled (a second click confirms)</summary>
+        private void DrawRecycling(Colony colony)
+        {
+            List<Vessel> candidates = Recycling.Candidates(colony);
+            if (candidates.Count == 0)
+            {
+                return;
+            }
+            GUILayout.Label("<b>Recycling</b> (fuel and cargo into the stock, dry mass into " + FootholdSettings.shipPartsResource + " at " +
+                (FootholdSettings.recycleFactor * 100d).ToString("0") + " %)");
+            foreach (Vessel candidate in candidates)
+            {
+                Dictionary<string, double> yield = Recycling.Yield(candidate);
+                yield.TryGetValue(FootholdSettings.shipPartsResource, out double parts);
+                string reason = Recycling.CannotRecycle(colony, candidate);
+                GUILayout.BeginHorizontal();
+                GUILayout.Label("  " + candidate.vesselName + ": " + parts.ToString("0") + " " + FootholdSettings.shipPartsResource +
+                    (yield.Count > 1 ? " + " + (yield.Count - 1) + " resource(s)" : "") + (reason != null ? "  <color=#ff9040>" + reason + "</color>" : ""), GUILayout.Width(320));
+                bool confirming = recycleConfirm == candidate.id && Time.unscaledTime < recycleConfirmUntil;
+                GUI.enabled = reason == null;
+                if (GUILayout.Button(confirming ? "Sure?" : "Recycle", GUILayout.Width(80)))
+                {
+                    if (confirming)
+                    {
+                        recycleConfirm = Guid.Empty;
+                        Recycling.Recycle(colony, candidate);
+                    }
+                    else
+                    {
+                        recycleConfirm = candidate.id;
+                        recycleConfirmUntil = Time.unscaledTime + 4f;
+                    }
+                }
+                GUI.enabled = true;
+                GUILayout.EndHorizontal();
+            }
+        }
+
         private int stateFrame = -1;
         private Colony stateColony;
 
@@ -164,6 +205,8 @@ namespace Foothold
                 }
                 GUILayout.EndHorizontal();
             }
+
+            DrawRecycling(colony);
 
             GUILayout.Label("<b>Colonists</b>");
             foreach (Colonist colonist in colony.colonists.ToList())

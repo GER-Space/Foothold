@@ -75,6 +75,9 @@ namespace Foothold
         /// <summary>Resources a vessel launched from a colony doesn't take from the stock (made on board)</summary>
         public static string freeLaunchResources = "ElectricCharge, IntakeAir";
 
+        /// <summary>Recycling a vessel at a colony gives back this share of the ship parts its dry mass is worth</summary>
+        public static double recycleFactor = 0.5d;
+
         private static bool loaded = false;
 
         internal static void Load()
@@ -112,6 +115,7 @@ namespace Foothold
                 node.TryGetValue("shipPartsResource", ref shipPartsResource);
                 node.TryGetValue("shipPartsPerTon", ref shipPartsPerTon);
                 node.TryGetValue("freeLaunchResources", ref freeLaunchResources);
+                node.TryGetValue("recycleFactor", ref recycleFactor);
                 node.TryGetValue("minDecalRadius", ref minDecalRadius);
                 node.TryGetValue("slabDecalSink", ref slabDecalSink);
                 node.TryGetValue("slabDecalMargin", ref slabDecalMargin);
