@@ -149,7 +149,7 @@ namespace Foothold
             }
 
             GUILayout.Label("<b>Stock</b>");
-            Part seat = ColonistTransfer.FreeSeat(vessel);
+            Part seat = ColonistTransfer.SeatNear(colony, vessel);
             foreach (string resource in colony.resources.Resources.Union(LifeSupport.Resources).Distinct().OrderBy(r => r))
             {
                 GUILayout.BeginHorizontal();
@@ -174,7 +174,7 @@ namespace Foothold
                     colonist.work != null ? colony.GetBuilding(colonist.work)?.Definition?.title : "no work";
                 GUILayout.Label("  " + colonist.name + " – " + home + ", " + work, GUILayout.Width(320));
                 GUI.enabled = seat != null;
-                if (GUILayout.Button("Move out", GUILayout.Width(80)))
+                if (GUILayout.Button(new GUIContent("Move out", seat != null ? "Into " + seat.vessel.vesselName : "No vessel with a free seat nearby"), GUILayout.Width(80)))
                 {
                     ColonistTransfer.MoveOut(colony, colonist, vessel);
                 }

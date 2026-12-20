@@ -75,7 +75,22 @@ namespace Foothold
             {
                 return "no free bed: build a habitat";
             }
+            Vessel own = FlightGlobals.VesselsLoaded.FirstOrDefault(v => v.GetVesselCrew().Contains(kerbal));
+            if (own != null && own.isEVA && own == FlightGlobals.ActiveVessel && VesselToSwitchTo(own) == null)
+            {
+                return "no vessel nearby to switch to";
+            }
             return null;
+        }
+
+        /// <summary>
+        /// The vessel the game switches to when the active EVA kerbal moves in (its vessel goes away, like when a
+        /// kerbal boards): the nearest loaded vessel that isn't a kerbal, or another kerbal
+        /// </summary>
+        private static Vessel VesselToSwitchTo(Vessel eva)
+        {
+            return FlightGlobals.VesselsLoaded.Where(v => v != eva && v.vesselType != VesselType.SpaceObject)
+                .OrderBy(v => v.isEVA ? 1 : 0).ThenBy(v => Vector3d.Distance(v.GetWorldPos3D(), eva.GetWorldPos3D())).FirstOrDefault();
         }
 
 
@@ -111,6 +126,17 @@ namespace Foothold
 
             if (eva)
             {
+                // like boarding (KerbalEVA.BoardPart): another vessel becomes the active one first; an active vessel
+                // that dies stays behind broken, and the next save loses vessels (kerbals in them go missing)
+                if (vessel == FlightGlobals.ActiveVessel)
+                {
+                    Vessel next = VesselToSwitchTo(vessel);
+                    if (next != null)
+                    {
+                        FlightGlobals.ForceSetActiveVessel(next);
+                        FlightInputHandler.ResumeVesselCtrlState(next);
+                    }
+                }
                 vessel.Die();
             }
             else
@@ -125,19 +151,50 @@ namespace Foothold
         /// <summary>A part of the vessel with a free seat, or null</summary>
         public static Part FreeSeat(Vessel vessel)
         {
-            return vessel?.parts.FirstOrDefault(p => p.CrewCapacity > p.protoModuleCrew.Count);
+            if (vessel == null || vessel.isEVA)
+            {
+                return null;
+            }
+            return vessel.parts.FirstOrDefault(p => p.CrewCapacity > p.protoModuleCrew.Count);
+        }
+
+        /// <summary>
+        /// A free seat for a kerbal moving out: in the given vessel if it has one, else in the nearest vessel on the
+        /// ground within range of the colony (moveInRange); null if there's none
+        /// </summary>
+        public static Part SeatNear(Colony colony, Vessel preferred)
+        {
+            if (OnGround(preferred) && FreeSeat(preferred) is Part own)
+            {
+                return own;
+            }
+            GroupCenter center = KerbalKonstructs.API.GetGroupCenter(colony.groupName, colony.bodyName);
+            if (center?.gameObject == null)
+            {
+                return null;
+            }
+            Vector3d middle = center.gameObject.transform.position;
+            Vector3d from = preferred != null ? preferred.GetWorldPos3D() : middle;
+            return FlightGlobals.VesselsLoaded
+                .Where(v => !v.isEVA && v.mainBody.name == colony.bodyName && OnGround(v) && Vector3d.Distance(v.GetWorldPos3D(), middle) <= FootholdSettings.moveInRange)
+                .OrderBy(v => Vector3d.Distance(v.GetWorldPos3D(), from))
+                .Select(FreeSeat).FirstOrDefault(p => p != null);
         }
 
 
-        /// <summary>Puts a colonist back into the crew roster and into a free seat of the vessel</summary>
-        public static bool MoveOut(Colony colony, Colonist colonist, Vessel vessel)
+        /// <summary>
+        /// Puts a colonist back into the crew roster and into a free seat: of the given vessel, or of the nearest
+        /// vessel on the ground at the colony (SeatNear)
+        /// </summary>
+        public static bool MoveOut(Colony colony, Colonist colonist, Vessel preferred)
         {
-            Part part = FreeSeat(vessel);
+            Part part = SeatNear(colony, preferred);
             if (part == null)
             {
-                Log.Screen(vessel.vesselName + " has no free seat");
+                Log.Screen("No vessel with a free seat at " + colony.groupName);
                 return false;
             }
+            Vessel vessel = part.vessel;
             ColonySimulation.Advance(colony, Planetarium.GetUniversalTime());
 
             ProtoCrewMember kerbal = BackToRoster(colonist);
@@ -148,6 +205,11 @@ namespace Foothold
             colony.colonists.Remove(colonist);
             colony.AssignHomesAndJobs();
             RespawnCrew(vessel);
+            if (vessel.protoVessel != null)
+            {
+                // the vessel's snapshot as well: the game checks its crew against the roster
+                vessel.BackupVessel();
+            }
             Log.Screen(kerbal.name + " moved out of " + colony.groupName + " into " + vessel.vesselName);
             return true;
         }
