@@ -101,6 +101,7 @@
     <Compile Include="Core\Recycling.cs" />
     <Compile Include="Core\Disassembly.cs" />
     <Compile Include="Core\Layouts.cs" />
+    <Compile Include="Core\MaskPaths.cs" />
     <Compile Include="Core\Construction.cs" />
     <Compile Include="Core\ConstructionMachine.cs" />
     <Compile Include="Core\ConstructionVisuals.cs" />

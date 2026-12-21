@@ -128,6 +128,12 @@ namespace Foothold
             GameEvents.OnVesselRollout.Add(OnRollout);
         }
 
+        private void Start()
+        {
+            // after every scenario's OnLoad: KK has its statics from the save by now
+            MaskPaths.Migrate();
+        }
+
         private void OnRollout(ShipConstruct ship)
         {
             ColonyLaunches.OnRollout(ship);
