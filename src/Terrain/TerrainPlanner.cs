@@ -259,7 +259,7 @@ namespace Foothold
                     () => p.work.length = Math.Min(2000d, p.work.length + (p.work.kind == TerrainWorkKind.Strip ? 50d : 10d)));
                 Stepper(content, "Width", () => p.work.width.ToString("0") + " m",
                     () => p.work.width = Math.Max(5d, p.work.width - 5d),
-                    () => p.work.width = Math.Min(Math.Max(p.work.length, 10d), p.work.width + 5d));
+                    () => p.work.width = Math.Min(2000d, p.work.width + 5d));
                 Stepper(content, "Heading", () => p.work.heading.ToString("000") + "°",
                     () => p.SetHeading(p.work.heading - 15f), () => p.SetHeading(p.work.heading + 15f));
 
@@ -321,10 +321,10 @@ namespace Foothold
                 TerrainPlanner p = planner;
                 RectTransform row = Kit.Row(parent, 6f);
                 Kit.Label(row, label, 13f, width: 70f);
-                Kit.Button(row, "-", () => { down(); p.work.width = Math.Min(p.work.width, p.work.length); p.Changed(); }, width: 32f);
+                Kit.Button(row, "-", () => { down(); p.Changed(); }, width: 32f);
                 TMPro.TextMeshProUGUI shown = Kit.Label(row, bindings, value, 13f, width: 70f);
                 shown.alignment = TMPro.TextAlignmentOptions.Center;
-                Kit.Button(row, "+", () => { up(); p.work.width = Math.Min(p.work.width, p.work.length); p.Changed(); }, width: 32f);
+                Kit.Button(row, "+", () => { up(); p.Changed(); }, width: 32f);
             }
         }
 
