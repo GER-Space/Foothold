@@ -28,19 +28,22 @@ namespace Foothold
         private const float minHeight = 3.0f;                  // even a flat building's scaffold is this high
         private static readonly Color poleColor = new Color(0.55f, 0.56f, 0.58f);
         private static readonly Color plankColor = new Color(0.62f, 0.48f, 0.3f);
-        private static readonly Color netColor = new Color(0.95f, 0.6f, 0.15f, 0.35f);
+        private static readonly Color netColor = new Color(0.95f, 0.6f, 0.15f, 1f);
+        private const float netMesh = 0.5f;                    // the net's mesh width (m)
 
         private readonly Dictionary<string, Site> sites = new Dictionary<string, Site>();
         private float nextCheck = 0f;
         private Material poleMaterial, plankMaterial, netMaterial;
+        private Texture2D netTexture;
 
         private void Start()
         {
             Shader shader = Shader.Find("KSP/Diffuse");
             poleMaterial = new Material(shader) { color = poleColor };
             plankMaterial = new Material(shader) { color = plankColor };
-            // the net lets the light through: see-through and unlit, so it's no black lid seen from inside
-            netMaterial = new Material(Shader.Find("KSP/Alpha/Unlit Transparent") ?? shader) { color = netColor };
+            // the net: ropes in a square mesh (a texture with see-through holes), unlit, so it's no dark lid from inside
+            netTexture = NetTexture();
+            netMaterial = new Material(Shader.Find("KSP/Alpha/Unlit Transparent") ?? shader) { color = netColor, mainTexture = netTexture };
         }
 
         private void OnDestroy()
@@ -52,6 +55,7 @@ namespace Foothold
             Destroy(poleMaterial);
             Destroy(plankMaterial);
             Destroy(netMaterial);
+            Destroy(netTexture);
         }
 
         private void Update()
@@ -260,12 +264,45 @@ namespace Foothold
                     triangles[t + 2] = f == 0 ? o + k + 1 : next;
                 }
             }
-            Mesh mesh = new Mesh { vertices = vertices, triangles = triangles };
+            Vector2[] uvs = new Vector2[vertices.Length];
+            for (int i = 0; i < vertices.Length; i++)
+            {
+                uvs[i] = new Vector2(vertices[i].x / netMesh, vertices[i].z / netMesh);
+            }
+            Mesh mesh = new Mesh { vertices = vertices, triangles = triangles, uv = uvs };
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
             net.AddComponent<MeshFilter>().sharedMesh = mesh;
             net.AddComponent<MeshRenderer>().sharedMaterial = netMaterial;
             return scaffold;
+        }
+
+        /// <summary>
+        /// One mesh of the net: a rope along two edges (they meet the neighbors' ropes), the rest see-through. With
+        /// mip maps the net fades to a light haze in the distance instead of flickering.
+        /// </summary>
+        private static Texture2D NetTexture()
+        {
+            const int size = 32, rope = 3;
+            Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, true)
+            {
+                wrapMode = TextureWrapMode.Repeat,
+                filterMode = FilterMode.Trilinear,
+                anisoLevel = 4,
+                name = "Foothold scaffold net"
+            };
+            Color[] pixels = new Color[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    bool onRope = x < rope || y < rope;
+                    pixels[y * size + x] = onRope ? Color.white : new Color(1f, 1f, 1f, 0f);
+                }
+            }
+            texture.SetPixels(pixels);
+            texture.Apply(true, false);
+            return texture;
         }
 
         /// <summary>The scaffold and its net's mesh (a mesh made in code isn't destroyed with its object)</summary>
