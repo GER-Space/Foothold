@@ -315,7 +315,7 @@ namespace Foothold
                     continue;
                 }
                 GUILayout.BeginHorizontal();
-                GUILayout.Label("  " + definition.title + " (" + HexCoord.DiskSize(definition.radius) + (definition.radius == 0 ? " cell)" : " cells)"), GUILayout.Width(250));
+                GUILayout.Label("  " + definition.title + " (" + Footprint.CellsText(definition) + ")", GUILayout.Width(250));
                 GUI.enabled = reason == null;
                 if (GUILayout.Button("Place", GUILayout.Width(80)))
                 {

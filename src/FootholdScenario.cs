@@ -222,7 +222,8 @@ namespace Foothold
                     {
                         uuid = instance.UUID,
                         definitionName = definition.name,
-                        cell = HexCoord.FromLocal(instance.RelativePosition, FootholdSettings.cellEdge)
+                        cell = HexCoord.FromLocal(instance.RelativePosition, FootholdSettings.cellEdge),
+                        heading = Building.HeadingOf(instance)
                     });
                 }
                 Log.Normal(outpost.Key + ": " + definition.title + " (outpost)");

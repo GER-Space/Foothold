@@ -3,9 +3,10 @@ using System.Collections.Generic;
 namespace Foothold
 {
     /// <summary>
-    /// Which buildings of a colony are connected to a core. Two buildings are connected when their footprints touch
-    /// (a cell of one is next to a cell of the other); roads and tunnels are one-cell buildings, so they connect
-    /// buildings the same way, and count the same.
+    /// Which buildings of a colony are connected to a core. Two buildings are connected when their footprints share
+    /// an edge (see CellPart.Touch: normal edges meet normal edges, a half cell's straight edge only the other half
+    /// of its cell); roads and tunnels are one-cell buildings, so they connect buildings the same way, and count
+    /// the same.
     /// The network grows from the colony's core buildings through finished buildings only. A building under
     /// construction that touches the network counts as connected (it can be built), but doesn't pass the
     /// connection on until it's finished.
@@ -14,17 +15,21 @@ namespace Foothold
     {
         public static void Update(Colony colony)
         {
-            Dictionary<HexCoord, Building> cells = new Dictionary<HexCoord, Building>();
+            // the parts of every building, by cell (a cell can hold two halves of different buildings)
+            Dictionary<HexCoord, List<KeyValuePair<CellPart, Building>>> cells = new Dictionary<HexCoord, List<KeyValuePair<CellPart, Building>>>();
+            Dictionary<Building, List<CellPart>> parts = new Dictionary<Building, List<CellPart>>();
             foreach (Building building in colony.buildings)
             {
                 building.connected = false;
-                foreach (HexCoord cell in building.Cells)
+                List<CellPart> own = building.Parts;
+                parts[building] = own;
+                foreach (CellPart part in own)
                 {
-                    // overlapping buildings: the first one keeps the cell (placement checks prevent overlaps)
-                    if (!cells.ContainsKey(cell))
+                    if (!cells.TryGetValue(part.cell, out List<KeyValuePair<CellPart, Building>> list))
                     {
-                        cells.Add(cell, building);
+                        cells[part.cell] = list = new List<KeyValuePair<CellPart, Building>>();
                     }
+                    list.Add(new KeyValuePair<CellPart, Building>(part, building));
                 }
             }
 
@@ -45,59 +50,67 @@ namespace Foothold
             while (open.Count > 0)
             {
                 Building current = open.Dequeue();
-                foreach (HexCoord cell in current.Cells)
+                foreach (CellPart part in parts[current])
                 {
-                    foreach (HexCoord neighbor in cell.Neighbors())
+                    foreach (HexCoord near in Around(part.cell))
                     {
-                        if (!cells.TryGetValue(neighbor, out Building next) || next.connected)
+                        if (!cells.TryGetValue(near, out List<KeyValuePair<CellPart, Building>> list))
                         {
                             continue;
                         }
-                        next.connected = true;
-                        if (next.state == BuildingState.Active)
+                        foreach (KeyValuePair<CellPart, Building> other in list)
                         {
-                            open.Enqueue(next);
+                            Building next = other.Value;
+                            if (next == current || next.connected || !CellPart.Touch(part, other.Key))
+                            {
+                                continue;
+                            }
+                            next.connected = true;
+                            if (next.state == BuildingState.Active)
+                            {
+                                open.Enqueue(next);
+                            }
                         }
                     }
                 }
             }
         }
 
+        /// <summary>The cell and its neighbors</summary>
+        private static IEnumerable<HexCoord> Around(HexCoord cell)
+        {
+            yield return cell;
+            foreach (HexCoord neighbor in cell.Neighbors())
+            {
+                yield return neighbor;
+            }
+        }
+
 
         /// <summary>
-        /// Would a building of this definition at this cell overlap another building, and would it touch the network
-        /// (a connected, finished building)? For the placement check (phase 5).
+        /// Would a building of this definition at this cell and heading overlap another building, and would it touch
+        /// the network (a connected, finished building)? For the placement check.
         /// </summary>
-        public static void CheckPlacement(Colony colony, BuildingDefinition definition, HexCoord center, string ignoreUuid,
+        public static void CheckPlacement(Colony colony, BuildingDefinition definition, HexCoord center, float heading, string ignoreUuid,
             out bool overlaps, out bool touchesNetwork)
         {
             overlaps = false;
             touchesNetwork = false;
-            HashSet<HexCoord> footprint = new HashSet<HexCoord>(center.Disk(definition.radius));
+            List<CellPart> footprint = Footprint.Of(definition, center, heading);
             foreach (Building other in colony.buildings)
             {
                 if (other.uuid == ignoreUuid)
                 {
                     continue;
                 }
-                bool passesConnection = other.connected && other.state == BuildingState.Active;
-                foreach (HexCoord cell in other.Cells)
+                List<CellPart> theirs = other.Parts;
+                if (Footprint.AnyOverlap(footprint, theirs))
                 {
-                    if (footprint.Contains(cell))
-                    {
-                        overlaps = true;
-                    }
-                    else if (passesConnection && !touchesNetwork)
-                    {
-                        foreach (HexCoord neighbor in cell.Neighbors())
-                        {
-                            if (footprint.Contains(neighbor))
-                            {
-                                touchesNetwork = true;
-                                break;
-                            }
-                        }
-                    }
+                    overlaps = true;
+                }
+                else if (!touchesNetwork && other.connected && other.state == BuildingState.Active && Footprint.AnyTouch(footprint, theirs))
+                {
+                    touchesNetwork = true;
                 }
             }
         }

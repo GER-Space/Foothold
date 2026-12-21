@@ -159,8 +159,7 @@ namespace Foothold
 
         private static string Size(BuildingDefinition d)
         {
-            int cells = HexCoord.DiskSize(d.radius);
-            List<string> parts = new List<string> { cells + (cells == 1 ? " cell" : " cells") };
+            List<string> parts = new List<string> { Footprint.CellsText(d) };
             if (d.colonistCapacity > 0) parts.Add(d.colonistCapacity + " beds");
             if (d.jobs > 0) parts.Add(d.jobs + " jobs");
             if (d.launchSite != null) parts.Add("launch site");

@@ -126,6 +126,8 @@ namespace Foothold
         public string title;
         /// <summary>Radius of the hex footprint: 0 = 1 cell, 1 = 7 cells, 2 = 19 cells, 3 = 37 cells</summary>
         public int radius = 0;
+        /// <summary>Half of the disk, cut through the line through its center (one straight edge; see Footprint)</summary>
+        public bool half = false;
         /// <summary>A colony's core: it is founded with one, and buildings work when they're connected to one</summary>
         public bool isCore = false;
         /// <summary>A road or tunnel piece: only connects buildings</summary>
@@ -176,6 +178,7 @@ namespace Foothold
             definition.title = node.GetValue("title") ?? definition.name;
             node.TryGetValue("radius", ref definition.radius);
             definition.radius = Math.Max(0, Math.Min(3, definition.radius));
+            node.TryGetValue("half", ref definition.half);
             node.TryGetValue("isCore", ref definition.isCore);
             node.TryGetValue("isConnector", ref definition.isConnector);
             node.TryGetValue("colonistCapacity", ref definition.colonistCapacity);
@@ -198,7 +201,7 @@ namespace Foothold
 
             definition.storage = ResourceAmount.Load(node, "STORAGE", "amount");
             definition.buildCost = ResourceAmount.Load(node, "COST", "amount");
-            int cells = HexCoord.DiskSize(definition.radius);
+            double cells = Footprint.Cells(definition);
             if (!node.TryGetValue("buildHours", ref definition.buildHours))
             {
                 // decoration needs no construction; everything else 3 engineer hours per cell

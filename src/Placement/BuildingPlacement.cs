@@ -213,8 +213,9 @@ namespace Foothold
 
 
     /// <summary>
-    /// Hex cell outlines lying on the ground, in the group's frame (so they follow the floating origin): the colony's
-    /// buildings and a margin around them, and the footprint of the building being placed.
+    /// Hex cell outlines lying on the ground, in the group's frame (so they follow the floating origin): the grid
+    /// around the colony's buildings, the buildings' whole and half cells in grey, and the footprint of the building
+    /// being placed in green or red.
     /// </summary>
     public class HexGridOverlay : MonoBehaviour
     {
@@ -232,7 +233,10 @@ namespace Foothold
         private string uuid;
         private Material material;
         private readonly Dictionary<HexCoord, LineRenderer> cells = new Dictionary<HexCoord, LineRenderer>();
+        // outlines of the buildings' and the new building's whole and half cells, drawn over the grid
+        private readonly List<LineRenderer> parts = new List<LineRenderer>();
         private HexCoord lastCell = new HexCoord(int.MinValue, 0);
+        private int lastSide = -2;
 
         internal void Setup(GroupCenter groupCenter, Colony target, BuildingDefinition placing, string placingUuid)
         {
@@ -264,7 +268,21 @@ namespace Foothold
             {
                 AddCell(cell);
             }
-            Recolor(null);
+            Recolor(null, 0f);
+        }
+
+        private LineRenderer NewLine(string name, Vector3[] points)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(transform, false);
+            LineRenderer line = go.AddComponent<LineRenderer>();
+            line.useWorldSpace = false;
+            line.loop = true;
+            line.widthMultiplier = width;
+            line.material = material;
+            line.positionCount = points.Length;
+            line.SetPositions(points);
+            return line;
         }
 
         private LineRenderer AddCell(HexCoord cell)
@@ -273,38 +291,27 @@ namespace Foothold
             {
                 return existing;
             }
-            GameObject go = new GameObject("cell " + cell);
-            go.transform.SetParent(transform, false);
-            LineRenderer line = go.AddComponent<LineRenderer>();
-            line.useWorldSpace = false;
-            line.loop = true;
-            line.widthMultiplier = width;
-            line.material = material;
-            line.positionCount = 6;
-            line.SetPositions(Corners(cell));
+            LineRenderer line = NewLine("cell " + cell, OnGround(new CellPart(cell).Corners(FootholdSettings.cellEdge, 0.97f)));
+            line.startColor = line.endColor = gridColor;
             cells[cell] = line;
             return line;
         }
 
-        /// <summary>The cell's corners on the ground (a bit above it), group-local</summary>
-        private Vector3[] Corners(HexCoord cell)
+        /// <summary>Group-local points of the grid plane moved onto the ground (a bit above it)</summary>
+        private Vector3[] OnGround(Vector3[] points)
         {
-            float edge = FootholdSettings.cellEdge * 0.97f;
-            Vector3 middle = cell.ToLocal(FootholdSettings.cellEdge);
             Transform frame = center.gameObject.transform;
             CelestialBody body = center.CelestialBody;
-            Vector3[] corners = new Vector3[6];
-            for (int i = 0; i < 6; i++)
+            Vector3[] result = new Vector3[points.Length];
+            for (int i = 0; i < points.Length; i++)
             {
-                float angle = Mathf.Deg2Rad * 60f * i;
-                Vector3 local = middle + new Vector3(Mathf.Cos(angle) * edge, 0f, Mathf.Sin(angle) * edge);
-                Vector3 world = frame.TransformPoint(local);
+                Vector3 world = frame.TransformPoint(points[i]);
                 double latitude = body.GetLatitude(world);
                 double longitude = body.GetLongitude(world);
                 double ground = body.TerrainAltitude(latitude, longitude, true);
-                corners[i] = frame.InverseTransformPoint(body.GetWorldSurfacePosition(latitude, longitude, ground + lift));
+                result[i] = frame.InverseTransformPoint(body.GetWorldSurfacePosition(latitude, longitude, ground + lift));
             }
-            return corners;
+            return result;
         }
 
         private void Update()
@@ -315,49 +322,58 @@ namespace Foothold
                 return;
             }
             HexCoord cell = HexCoord.FromLocal(instance.gameObject.transform.localPosition, FootholdSettings.cellEdge);
-            if (cell != lastCell)
+            float heading = Building.HeadingOf(instance);
+            int side = definition.half ? Footprint.HalfSide(heading) : -1;
+            if (cell != lastCell || side != lastSide)
             {
                 lastCell = cell;
-                Recolor(cell);
+                lastSide = side;
+                Recolor(cell, heading);
             }
         }
 
-        private void Recolor(HexCoord? placingCell)
+        private void Recolor(HexCoord? placingCell, float heading)
         {
-            HashSet<HexCoord> used = new HashSet<HexCoord>();
+            foreach (LineRenderer line in parts)
+            {
+                Destroy(line.gameObject);
+            }
+            parts.Clear();
             if (colony != null)
             {
                 foreach (Building building in colony.buildings.Where(b => b.uuid != uuid))
                 {
-                    used.UnionWith(building.Cells);
+                    foreach (CellPart part in building.Parts)
+                    {
+                        AddPart(part, usedColor, width);
+                    }
                 }
             }
-            HashSet<HexCoord> footprint = new HashSet<HexCoord>();
-            bool good = false;
             if (placingCell.HasValue)
             {
-                footprint.UnionWith(placingCell.Value.Disk(definition.radius));
                 bool overlaps = false;
                 bool touches = false;
                 if (colony != null)
                 {
-                    Connectivity.CheckPlacement(colony, definition, placingCell.Value, uuid, out overlaps, out touches);
+                    Connectivity.CheckPlacement(colony, definition, placingCell.Value, heading, uuid, out overlaps, out touches);
                 }
                 // the first building of a new colony (its core) can go anywhere
                 bool first = colony == null || colony.buildings.All(b => b.uuid == uuid);
-                good = !overlaps && (touches || first);
-                foreach (HexCoord cell in footprint)
+                bool good = !overlaps && (touches || first);
+                foreach (CellPart part in Footprint.Of(definition, placingCell.Value, heading))
                 {
-                    AddCell(cell);
+                    AddCell(part.cell);
+                    AddPart(part, good ? goodColor : badColor, width * 1.6f);
                 }
             }
-            foreach (KeyValuePair<HexCoord, LineRenderer> pair in cells)
-            {
-                Color color = footprint.Contains(pair.Key) ? (good ? goodColor : badColor) : used.Contains(pair.Key) ? usedColor : gridColor;
-                pair.Value.startColor = color;
-                pair.Value.endColor = color;
-                pair.Value.widthMultiplier = footprint.Contains(pair.Key) ? width * 1.6f : width;
-            }
+        }
+
+        private void AddPart(CellPart part, Color color, float lineWidth)
+        {
+            LineRenderer line = NewLine("part " + part, OnGround(part.Corners(FootholdSettings.cellEdge, 0.92f)));
+            line.startColor = line.endColor = color;
+            line.widthMultiplier = lineWidth;
+            parts.Add(line);
         }
 
         private void OnDestroy()

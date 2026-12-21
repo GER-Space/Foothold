@@ -22,6 +22,8 @@ namespace Foothold
         public string definitionName;
         /// <summary>The grid cell of the static's center</summary>
         public HexCoord cell;
+        /// <summary>The static's heading in the group (degrees): which half a half building covers</summary>
+        public float heading = 0f;
         public BuildingState state = BuildingState.Active;
 
         /// <summary>Mines: the abundance (0..1) of each mined resource at the building's spot, read when it was placed</summary>
@@ -90,8 +92,12 @@ namespace Foothold
         public bool UpdatePlace(KerbalKonstructs.Core.StaticInstance instance)
         {
             HexCoord newCell = HexCoord.FromLocal(instance.RelativePosition, FootholdSettings.cellEdge);
+            float newHeading = HeadingOf(instance);
+            bool turned = Footprint.HalfSide(newHeading) != Footprint.HalfSide(heading);
+            heading = newHeading;
             bool changed = !newCell.Equals(cell) || abundance.Count == 0;
             cell = newCell;
+            changed |= turned;
             BuildingDefinition definition = Definition;
             if (changed && definition != null && definition.mines.Count > 0 && instance.CelestialBody != null)
             {
@@ -111,21 +117,25 @@ namespace Foothold
 
         public bool Works => connected && state == BuildingState.Active && Definition != null;
 
-        /// <summary>The cells the building covers</summary>
-        public IEnumerable<HexCoord> Cells
+        /// <summary>The static's heading in its group (degrees, 0..360)</summary>
+        public static float HeadingOf(KerbalKonstructs.Core.StaticInstance instance)
         {
-            get
-            {
-                BuildingDefinition definition = Definition;
-                return cell.Disk(definition != null ? definition.radius : 0);
-            }
+            float y = instance.gameObject != null ? instance.gameObject.transform.localEulerAngles.y : instance.Orientation.y;
+            return (y % 360f + 360f) % 360f;
         }
+
+        /// <summary>The whole and half cells the building covers</summary>
+        public List<CellPart> Parts => Footprint.Of(Definition, cell, heading);
+
+        /// <summary>The cells the building covers (wholly or half)</summary>
+        public IEnumerable<HexCoord> Cells => Parts.Select(p => p.cell).Distinct();
 
         internal void Save(ConfigNode node)
         {
             node.AddValue("uuid", uuid);
             node.AddValue("definition", definitionName);
             node.AddValue("cell", cell.ToString());
+            node.AddValue("heading", heading.ToString("R", System.Globalization.CultureInfo.InvariantCulture));
             node.AddValue("state", state.ToString());
             if (!string.IsNullOrEmpty(launchSiteName))
             {
@@ -162,6 +172,7 @@ namespace Foothold
                 return null;
             }
             HexCoord.TryParse(node.GetValue("cell"), out building.cell);
+            node.TryGetValue("heading", ref building.heading);
             node.TryGetEnum("state", ref building.state, BuildingState.Active);
             node.TryGetValue("workDone", ref building.workDone);
             building.launchSiteName = node.GetValue("launchSite");

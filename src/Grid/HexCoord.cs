@@ -28,6 +28,26 @@ namespace Foothold
             new HexCoord(-1, 0), new HexCoord(-1, 1), new HexCoord(0, 1)
         };
 
+        /// <summary>The neighbor direction with this index (0..5)</summary>
+        public static HexCoord Direction(int index) => directions[((index % 6) + 6) % 6];
+
+        /// <summary>The angle of a neighbor direction in the group's plane, degrees from +x towards +z</summary>
+        public static float DirectionAngle(int index) => 30f - 60f * (((index % 6) + 6) % 6);
+
+        /// <summary>The direction index from a cell to its neighbor, or -1 if they aren't neighbors</summary>
+        public static int DirectionTo(HexCoord from, HexCoord to)
+        {
+            HexCoord d = to - from;
+            for (int i = 0; i < 6; i++)
+            {
+                if (directions[i] == d)
+                {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
         public static HexCoord operator +(HexCoord a, HexCoord b) => new HexCoord(a.q + b.q, a.r + b.r);
         public static HexCoord operator -(HexCoord a, HexCoord b) => new HexCoord(a.q - b.q, a.r - b.r);
         public static bool operator ==(HexCoord a, HexCoord b) => a.q == b.q && a.r == b.r;

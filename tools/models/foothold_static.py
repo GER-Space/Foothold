@@ -91,14 +91,28 @@ def _key(v):
     return (round(v.x, 3), round(v.y, 3))
 
 
-def footprint_loop(radius):
+def footprint_polygons(radius, half=False):
+    """The top faces of the footprint: the hex cells of the disk, or for a half static (Foothold's half = true) the
+    cells in front of the line through the center (+y, KK's forward) and the cells on it cut through their corners
+    at 0° and 180° (a trapezoid, the half towards +y), so the static gets one straight edge along the line."""
+    polygons = []
+    for q, r in disk(radius):
+        c = cell_center(q, r)
+        corners = hex_corners(c)
+        if not half or c.y > 0.01:
+            polygons.append(corners)
+        elif c.y > -0.01:
+            polygons.append(corners[0:4])
+    return polygons
+
+
+def footprint_loop(polygons):
     """The outer edge of the footprint as one counter-clockwise loop of corners"""
     edge_count = {}
     edges = []
-    for q, r in disk(radius):
-        corners = hex_corners(cell_center(q, r))
-        for i in range(6):
-            a, b = corners[i], corners[(i + 1) % 6]
+    for corners in polygons:
+        for i in range(len(corners)):
+            a, b = corners[i], corners[(i + 1) % len(corners)]
             k = tuple(sorted((_key(a), _key(b))))
             edge_count[k] = edge_count.get(k, 0) + 1
             edges.append((a, b, k))
@@ -206,14 +220,14 @@ def shared_textures():
 
 
 class Static:
-    def __init__(self, name, radius, folder):
+    def __init__(self, name, radius, folder, half=False):
         self.name = name
         self.radius = radius
         self.out = os.path.join(STATICS, folder)
         os.makedirs(self.out, exist_ok=True)
 
-        self.cells = list(disk(radius))
-        self.loop = footprint_loop(radius)
+        self.cells = footprint_polygons(radius, half)
+        self.loop = footprint_loop(self.cells)
         self.offsets = mitred_offsets(self.loop)
         n = len(self.loop)
         self.half = max(max(abs(v.x), abs(v.y)) for v in self.loop) + SKIRT_OUT + 0.5   # half side of the mask square
@@ -240,12 +254,17 @@ class Static:
         self.mask_size = 64
         self.px = 2 * self.half / self.mask_size
 
+    def cell_count(self):
+        """Cells of the footprint as text: a half cell counts one half"""
+        n = sum(1.0 if len(c) == 6 else 0.5 for c in self.cells)
+        return ("%g" % n) if n != 0.5 else "half a"
+
     # --- meshes
 
     def build_ground(self):
         bm = bmesh.new()
-        for q, r in self.cells:
-            bm.faces.new([bm.verts.new(c + Vector((0, 0, TOP))) for c in hex_corners(cell_center(q, r))])
+        for corners in self.cells:
+            bm.faces.new([bm.verts.new(c + Vector((0, 0, TOP))) for c in corners])
         n = len(self.loop)
         top = [bm.verts.new(v + Vector((0, 0, TOP))) for v in self.loop]
         foot = [bm.verts.new(v + self.offsets[i] * SKIRT_OUT + Vector((0, 0, TOP - SKIRT_DOWN))) for i, v in enumerate(self.loop)]
@@ -275,8 +294,8 @@ class Static:
 
     def build_collider(self):
         bm = bmesh.new()
-        for q, r in self.cells:
-            bm.faces.new([bm.verts.new(c + Vector((0, 0, TOP))) for c in hex_corners(cell_center(q, r))])
+        for corners in self.cells:
+            bm.faces.new([bm.verts.new(c + Vector((0, 0, TOP))) for c in corners])
         n = len(self.loop)
         top = [bm.verts.new(v + Vector((0, 0, TOP))) for v in self.loop]
         foot = [bm.verts.new(v + self.offsets[i] * SKIRT_OUT + Vector((0, 0, TOP - SKIRT_DOWN))) for i, v in enumerate(self.loop)]
@@ -450,9 +469,9 @@ STATIC
 	DefaultFacilityType = None
 %(module)s%(extra)s}
 """ % {"script": os.path.basename(sys.argv[0]), "name": self.name, "title": title, "description": description,
-                "cells": len(self.cells), "across": across, "site": site, "module": self.terrain_module() if has_ground else "",
+                "cells": self.cell_count(), "across": across, "site": site, "module": self.terrain_module() if has_ground else "",
                 "extra": self.cfg_extra,
-                "size": " (%d cells of the Foothold grid, about %d m across with the skirt.)" % (len(self.cells), across) if has_ground else ""})
+                "size": " (%s cells of the Foothold grid, about %d m across with the skirt.)" % (self.cell_count(), across) if has_ground else ""})
         os.makedirs(os.path.join(HERE, "blend"), exist_ok=True)
         bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, "blend", self.name + ".blend"), check_existing=False)
         print("written:", self.out)
