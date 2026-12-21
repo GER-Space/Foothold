@@ -44,7 +44,7 @@ CELL_EDGE = 10.0          # Foothold grid: edge length of a hex cell (m)
 TOP = 0.6                 # top of every static above its origin (m): platforms and roads meet flush
 SKIRT_OUT = 6.0           # the skirt runs this far outwards ...
 SKIRT_DOWN = 3.6          # ... and this far down (about 31 degrees)
-FOUNDATION = 8.0          # then straight down into the ground, for uneven terrain
+FOUNDATION = 0.0          # then straight down into the ground (0: none; it looked odd where it showed)
 MASK_RESOLUTION = 0.125   # blend mask: at most this many meters per pixel (512 to 2048 px; KSP keeps them uncompressed)
 ASPHALT_TILE = 8.0        # the tarmac (asphalt) texture repeats every 8 m
 CONCRETE_TILE = 20.0      # the concrete texture repeats every 20 m
@@ -251,11 +251,12 @@ class Static:
         foot = [bm.verts.new(v + self.offsets[i] * SKIRT_OUT + Vector((0, 0, TOP - SKIRT_DOWN))) for i, v in enumerate(self.loop)]
         if not self.cells:
             bm.faces.new(top)      # a footprint without hex cells (set_square): one top face
-        base = [bm.verts.new(v + self.offsets[i] * SKIRT_OUT + Vector((0, 0, TOP - SKIRT_DOWN - FOUNDATION))) for i, v in enumerate(self.loop)]
+        base = [bm.verts.new(v + self.offsets[i] * SKIRT_OUT + Vector((0, 0, TOP - SKIRT_DOWN - FOUNDATION))) for i, v in enumerate(self.loop)] if FOUNDATION > 0 else None
         for i in range(n):
             j = (i + 1) % n
             bm.faces.new((top[i], foot[i], foot[j], top[j]))
-            bm.faces.new((foot[i], base[i], base[j], foot[j]))
+            if base:
+                bm.faces.new((foot[i], base[i], base[j], foot[j]))
         bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.01)
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         uv1 = bm.loops.layers.uv.new("tarmac")

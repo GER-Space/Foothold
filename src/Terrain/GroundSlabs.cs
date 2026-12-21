@@ -10,8 +10,8 @@ namespace Foothold
     /// The ground slabs of finished terrain works: the exact level ground. The terrain can only be levelled at its
     /// vertices (tens of meters apart), so a finished work gets a KK static (Foothold_GroundSlab, KK's terrain shader
     /// with an all-black blend mask: it looks like the terrain around it) whose ground and collider meshes are built
-    /// here to the work's size: a flat top at the work's height, a skirt sloping 10 m out and 2.5 m down, and an 8 m
-    /// foundation below it, like the Foothold platforms. The map decal levels the terrain a little lower and wider
+    /// here to the work's size: a flat top at the work's height, a skirt sloping 10 m out and 2.5 m down, like the
+    /// Foothold platforms. The map decal levels the terrain a little lower and wider
     /// (slabDecalSink, slabDecalMargin), so it stays under the slab.
     /// The meshes are built from the work's own position in the planet's frame, so they don't depend on where KK put
     /// the static; they are built again when the static moved (KK places it on the terrain, which the decal lowers).
@@ -24,7 +24,7 @@ namespace Foothold
         // the skirt: 10 m out, 2.5 m down (about 14°): flatter than the platforms' skirts, it's ground to drive over
         internal const double skirtOut = 10d;
         private const double skirtDown = 2.5d;
-        private const double foundation = 8d;
+        private const double foundation = 0d;       // no wall below the skirt (it looked odd where it showed)
 
         private class Built
         {
@@ -296,7 +296,7 @@ namespace Foothold
                 }
             }
             Band(0d, 0d, skirtOut, -skirtDown);
-            if (withFoundation)
+            if (withFoundation && foundation > 0d)
             {
                 Band(skirtOut, -skirtDown, skirtOut, -skirtDown - foundation);
             }
