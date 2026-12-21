@@ -3,9 +3,9 @@ using System.Linq;
 namespace Foothold
 {
     /// <summary>
-    /// Changing the shape of a road or tunnel piece (its building definition's LAYOUT nodes): a layout with its own
-    /// model swaps the static's model in place (KK's API.ChangeModel: same UUID, position and heading), one with a
-    /// blend mask sets the mask of the ground (API.SetBlendMask). The piece is pointed with its heading (60° steps,
+    /// Changing the shape of a road or tunnel piece (its building definition's LAYOUT nodes): a layout switches the
+    /// static to a variant of its model (KK's API.SetVariant, as KK's variant selector) and / or sets the blend mask of
+    /// its ground (API.SetBlendMask). The piece is pointed with its heading (60° steps,
     /// KK's placement editor).
     /// </summary>
     public static class Layouts
@@ -47,12 +47,17 @@ namespace Foothold
             {
                 return false;
             }
-            if (instance.model?.name != layout.model && !KerbalKonstructs.API.ChangeModel(uuid, layout.model))
+            if (instance.model?.name != definition.model)
+            {
+                // a piece placed with an older version: its own model, without the variants
+                Log.Screen("This " + definition.title + " was placed with an older Foothold: remove it and place a new one to change its layout");
+                return false;
+            }
+            if (layout.variant != null && !KerbalKonstructs.API.SetVariant(uuid, layout.variant))
             {
                 Log.Screen("Can't change " + definition.title + " to " + layout.title);
                 return false;
             }
-            // a new model starts with its own blend mask; layouts of one model set theirs
             if (layout.blendMask != null)
             {
                 KerbalKonstructs.API.SetBlendMask(uuid, layout.blendMask, groundMesh);
@@ -66,7 +71,8 @@ namespace Foothold
         }
 
         /// <summary>
-        /// Reads the layout of a building from its static (model, then blend mask); keeps the saved one if none fits
+        /// Reads the layout of a building from its static (variant, else blend mask; an old piece by its model); keeps
+        /// the saved one if none fits
         /// </summary>
         public static void Sync(Building building, KerbalKonstructs.Core.StaticInstance instance)
         {
@@ -75,9 +81,21 @@ namespace Foothold
             {
                 return;
             }
-            string mask = KerbalKonstructs.API.GetBlendMask(building.uuid, groundMesh);
-            LayoutDefinition match = definition.layouts.FirstOrDefault(l => l.model == instance.model.name && l.blendMask != null && l.blendMask == mask)
-                ?? definition.layouts.FirstOrDefault(l => l.model == instance.model.name && (l.title == building.layout || definition.layouts.Count(o => o.model == l.model) == 1));
+            LayoutDefinition match;
+            if (instance.model.name != definition.model)
+            {
+                match = definition.layouts.FirstOrDefault(l => l.legacyModel == instance.model.name);
+            }
+            else if (definition.layouts.Any(l => l.variant != null))
+            {
+                string variant = KerbalKonstructs.API.GetVariant(building.uuid);
+                match = definition.layouts.FirstOrDefault(l => l.variant == variant);
+            }
+            else
+            {
+                string mask = KerbalKonstructs.API.GetBlendMask(building.uuid, groundMesh);
+                match = definition.layouts.FirstOrDefault(l => l.blendMask != null && l.blendMask == mask);
+            }
             if (match != null)
             {
                 building.layout = match.title;

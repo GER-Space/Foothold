@@ -118,7 +118,7 @@ namespace Foothold
                 return;
             }
             LayoutDefinition chosen = ChosenLayout(selected);
-            Kit.Picture(details, Preview(selected, 256, chosen?.model), 240f, 160f);
+            Kit.Picture(details, Preview(selected, 256), 240f, 160f);
             Kit.Label(details, selected.title, 15f, Kit.Colors.Accent, true);
             Kit.Label(details, Size(selected), 12f, Kit.Colors.Muted);
             if (chosen != null)

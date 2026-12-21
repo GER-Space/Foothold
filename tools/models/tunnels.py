@@ -1,6 +1,7 @@
 """
 Foothold tunnel pieces: covered walkways on one hex cell, after the idea of Planetary Domes, on the Foothold grid.
-Unlike roads (one model, the shape in the blend mask), a tunnel's shape is its geometry, so each shape is a model:
+Unlike roads (one model, the shape in the blend mask), a tunnel's shape is its geometry, so each shape is a mesh; the
+KK model Foothold_Tunnel_S has them as variants (Straight, Bend, Sharp bend, Y junction):
 
     Foothold_Tunnel_S        straight, edges 0 and 3
     Foothold_Tunnel_Bend_S   120 degree bend, edges 0 and 2
@@ -134,7 +135,7 @@ def light_strips(path):
     return strips
 
 
-def make(name, paths, hub=False, title="", description=""):
+def make(name, paths, hub=False, title="", description="", variants=None, hidden=False):
     s = fs.Static(name, side=1, folder="Tunnels")
     s.build_ground()
     s.build_collider()
@@ -164,21 +165,28 @@ def make(name, paths, hub=False, title="", description=""):
     if hub:
         s.add_part("hub_drum", RIB, lambda bm: cylinder(bm, (0, 0, T + WALL / 2 + 0.2), HUB_RADIUS, WALL + 0.4, segments=24))
         s.add_part("hub_dome", TUBE, lambda bm: dome(bm, (0, 0, T + WALL + 0.4), HUB_RADIUS), smooth=True)
-    s.finish(title=title, description=description)
+    s.finish(title=title, description=description, variants=variants, hidden=hidden)
     return s
 
 
+# one KK model with the four shapes as variants (VARIANT with newMeshName: the other .mu files); each shape has its
+# own ground mask, which Foothold sets with the layout. The other shapes' statics stay as hidden models, for tunnels
+# placed before.
+SHAPES = [("Straight", "Foothold_Tunnel_S"), ("Bend", "Foothold_Tunnel_Bend_S"), ("Sharp bend", "Foothold_Tunnel_Sharp_S"),
+          ("Y junction", "Foothold_Tunnel_Y_S")]
 pieces = [
-    ("Foothold_Tunnel_S", [path_line(midpoint(3), midpoint(0))], False, "Foothold Tunnel (straight)",
-     "A straight covered walkway across one hex cell, after the idea of Planetary Domes."),
+    ("Foothold_Tunnel_Y_S", [path_line((0, 0), midpoint(i)) for i in (0, 2, 4)], True, "Foothold Tunnel (Y junction)",
+     "Three covered walkways meeting under a domed hub on one hex cell."),
     ("Foothold_Tunnel_Bend_S", [path_arc(0, 2)], False, "Foothold Tunnel (bend)",
      "A covered walkway on one hex cell, turning 120 degrees."),
     ("Foothold_Tunnel_Sharp_S", [path_arc(0, 1)], False, "Foothold Tunnel (sharp bend)",
      "A covered walkway on one hex cell, turning 60 degrees."),
-    ("Foothold_Tunnel_Y_S", [path_line((0, 0), midpoint(i)) for i in (0, 2, 4)], True, "Foothold Tunnel (Y junction)",
-     "Three covered walkways meeting under a domed hub on one hex cell."),
+    ("Foothold_Tunnel_S", [path_line(midpoint(3), midpoint(0))], False, "Foothold Tunnel",
+     "A covered walkway on one hex cell, after the idea of Planetary Domes: straight, bend, sharp bend or Y junction (variants)."),
 ]
 for name, paths, hub, title, description in pieces:
-    s = make(name, paths, hub, title, description)
+    main = name == "Foothold_Tunnel_S"
+    s = make(name, paths, hub, title, description,
+             variants=[(v, None if mesh == name else mesh) for v, mesh in SHAPES] if main else None, hidden=not main)
     if args.render:
         s.render([(name.lower().replace("foothold_", ""), (24, -22, 15), (0, 0, 0))])

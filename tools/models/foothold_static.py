@@ -441,7 +441,9 @@ class Static:
 """ % {"mask": self.mask_url, "tarmac": 2 * self.half / ASPHALT_TILE, "tex": TEXTURES_URL,
        "paint": ",".join("%g" % c for c in PAINT_COLOR), "concrete": 1.0 / CONCRETE_TILE, "extra": self.module_extra}
 
-    def finish(self, title, description, launch_site=False):
+    def finish(self, title, description, launch_site=False, variants=None, hidden=False):
+        """variants: (name, other .mu in the same folder or None for this one) as KK model variants (VARIANT nodes);
+        hidden: keep the static out of KK's model lists (old models that placed statics still use)"""
         from io_object_mu.export_mu import export_object
         has_ground = hasattr(self, "ground")
         if has_ground:
@@ -477,12 +479,18 @@ STATIC
 	description = %(description)s%(size)s
 %(site)s	keepConvex = False
 	isSquad = False
-	isHidden = False
+	isHidden = %(hidden)s
 	DefaultFacilityType = None
-%(module)s%(extra)s}
+%(module)s%(variants)s%(extra)s}
 """ % {"script": os.path.basename(sys.argv[0]), "name": self.name, "title": title, "description": description,
                 "cells": self.cell_count(), "across": across, "site": site, "module": self.terrain_module() if has_ground else "",
-                "extra": self.cfg_extra,
+                "extra": self.cfg_extra, "hidden": "True" if hidden else "False",
+                "variants": "".join("""
+	VARIANT
+	{
+		name = %s%s
+	}
+""" % (name, "" if mesh is None else "\n\t\tnewMeshName = " + mesh) for name, mesh in (variants or [])),
                 "size": " (%s cells of the Foothold grid, about %d m across with the skirt.)" % (self.cell_count(), across) if has_ground else ""})
         os.makedirs(os.path.join(HERE, "blend"), exist_ok=True)
         bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, "blend", self.name + ".blend"), check_existing=False)

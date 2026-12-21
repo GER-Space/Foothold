@@ -156,8 +156,8 @@ namespace Foothold
         /// <summary>Takes vessels apart for ship parts (one at a time, up to this dry mass in t); 0: doesn't</summary>
         public double recycleMassCapacity = 0d;
         /// <summary>
-        /// Shapes the building can take (LAYOUT nodes; roads and tunnels): another model, or the same model with
-        /// another blend mask. The first one is the default.
+        /// Shapes the building can take (LAYOUT nodes; roads and tunnels): a variant of its model and / or a blend
+        /// mask of its ground. The first one is the default.
         /// </summary>
         public List<LayoutDefinition> layouts = new List<LayoutDefinition>();
         /// <summary>A KK facility of the building (FACILITY node: FacilityType and its settings, e.g. a Hangar), or null</summary>
@@ -214,8 +214,9 @@ namespace Foothold
                 LayoutDefinition layout = new LayoutDefinition
                 {
                     title = layoutNode.GetValue("title"),
-                    model = layoutNode.GetValue("model") ?? definition.model,
-                    blendMask = layoutNode.GetValue("blendMask")
+                    variant = layoutNode.GetValue("variant"),
+                    blendMask = layoutNode.GetValue("blendMask"),
+                    legacyModel = layoutNode.GetValue("legacyModel")
                 };
                 if (string.IsNullOrEmpty(layout.title))
                 {
@@ -261,14 +262,16 @@ namespace Foothold
     /// <summary>
     /// All building definitions, by name and by KK model
     /// </summary>
-    /// <summary>A shape of a building (LAYOUT node): its own model, or a blend mask on the building's model</summary>
+    /// <summary>A shape of a building (LAYOUT node): a variant of its model and / or a blend mask of its ground</summary>
     public class LayoutDefinition
     {
         public string title;
-        /// <summary>The KK model of this shape (default: the building's model)</summary>
-        public string model;
-        /// <summary>The blend mask of the ground mesh (a KK texture path), or null for the model's own</summary>
+        /// <summary>The KK model variant of this shape (VARIANT of the building's model), or null</summary>
+        public string variant;
+        /// <summary>The blend mask of the ground mesh (a KK texture path), or null to keep it</summary>
         public string blendMask;
+        /// <summary>A model the shape had its own static of in older versions (placed statics still use it), or null</summary>
+        public string legacyModel;
     }
 
 
@@ -308,9 +311,9 @@ namespace Foothold
                 byModel.Add(definition.model, definition);
                 foreach (LayoutDefinition layout in definition.layouts)
                 {
-                    if (!byModel.ContainsKey(layout.model))
+                    if (layout.legacyModel != null && !byModel.ContainsKey(layout.legacyModel))
                     {
-                        byModel.Add(layout.model, definition);
+                        byModel.Add(layout.legacyModel, definition);
                     }
                 }
             }
