@@ -155,6 +155,11 @@ namespace Foothold
         public bool buildsVessels = false;
         /// <summary>Takes vessels apart for ship parts (one at a time, up to this dry mass in t); 0: doesn't</summary>
         public double recycleMassCapacity = 0d;
+        /// <summary>
+        /// Shapes the building can take (LAYOUT nodes; roads and tunnels): another model, or the same model with
+        /// another blend mask. The first one is the default.
+        /// </summary>
+        public List<LayoutDefinition> layouts = new List<LayoutDefinition>();
         /// <summary>A KK facility of the building (FACILITY node: FacilityType and its settings, e.g. a Hangar), or null</summary>
         public ConfigNode facility;
 
@@ -204,6 +209,22 @@ namespace Foothold
                 definition.requiresColony = true;
             }
 
+            foreach (ConfigNode layoutNode in node.GetNodes("LAYOUT"))
+            {
+                LayoutDefinition layout = new LayoutDefinition
+                {
+                    title = layoutNode.GetValue("title"),
+                    model = layoutNode.GetValue("model") ?? definition.model,
+                    blendMask = layoutNode.GetValue("blendMask")
+                };
+                if (string.IsNullOrEmpty(layout.title))
+                {
+                    Log.UserWarning("Ignoring a LAYOUT without title in " + definition.name);
+                    continue;
+                }
+                definition.layouts.Add(layout);
+            }
+
             definition.storage = ResourceAmount.Load(node, "STORAGE", "amount");
             definition.buildCost = ResourceAmount.Load(node, "COST", "amount");
             double cells = Footprint.Cells(definition);
@@ -240,6 +261,17 @@ namespace Foothold
     /// <summary>
     /// All building definitions, by name and by KK model
     /// </summary>
+    /// <summary>A shape of a building (LAYOUT node): its own model, or a blend mask on the building's model</summary>
+    public class LayoutDefinition
+    {
+        public string title;
+        /// <summary>The KK model of this shape (default: the building's model)</summary>
+        public string model;
+        /// <summary>The blend mask of the ground mesh (a KK texture path), or null for the model's own</summary>
+        public string blendMask;
+    }
+
+
     public static class BuildingDatabase
     {
         private static readonly Dictionary<string, BuildingDefinition> byName = new Dictionary<string, BuildingDefinition>();
@@ -274,6 +306,13 @@ namespace Foothold
                 }
                 byName.Add(definition.name, definition);
                 byModel.Add(definition.model, definition);
+                foreach (LayoutDefinition layout in definition.layouts)
+                {
+                    if (!byModel.ContainsKey(layout.model))
+                    {
+                        byModel.Add(layout.model, definition);
+                    }
+                }
             }
             Log.UserInfo("Loaded " + byName.Count + " building definitions");
         }

@@ -19,6 +19,12 @@ namespace Foothold
 
         private static HexGridOverlay grid;
         private static BuildingDefinition placing;
+        private static string placingUuid;
+
+        /// <summary>The building being placed or moved now, or null</summary>
+        public static BuildingDefinition Placing => Active ? placing : null;
+        /// <summary>The UUID of its static, or null</summary>
+        public static string PlacingUuid => Active ? placingUuid : null;
         private static Colony colony;
         // moving a building that stands already (its static stays when the editor closes without placing)
         private static bool moving;
@@ -54,7 +60,7 @@ namespace Foothold
 
 
         /// <summary>Spawns the building's static at the vessel and opens KK's placement editor for it</summary>
-        public static void Start(BuildingDefinition definition, Colony target, Vessel vessel)
+        public static void Start(BuildingDefinition definition, Colony target, Vessel vessel, LayoutDefinition layout = null)
         {
             string reason = CannotPlace(definition, target, vessel);
             if (reason != null)
@@ -79,6 +85,11 @@ namespace Foothold
                 return;
             }
             FootholdScenario.Instance.pendingConstruction.Add(uuid);
+            placingUuid = uuid;
+            if (layout != null && layout != definition.layouts.FirstOrDefault())
+            {
+                Layouts.Apply(uuid, definition, layout);
+            }
             ShowGrid(groupName, vessel.mainBody.name, uuid);
         }
 
@@ -104,6 +115,7 @@ namespace Foothold
                 moving = false;
                 return;
             }
+            placingUuid = building.uuid;
             ShowGrid(target.groupName, target.bodyName, building.uuid);
         }
 
@@ -194,6 +206,7 @@ namespace Foothold
                 API.RemoveStatic(instance.UUID);
             }
             placing = null;
+            placingUuid = null;
             colony = null;
             moving = false;
         }

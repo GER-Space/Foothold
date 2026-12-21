@@ -162,6 +162,12 @@ namespace Foothold
                         }
                     }, rb, () => building.MaterialShare < 0.9999d);
                 }
+                if (building.Definition.layouts.Count > 0)
+                {
+                    // the next shape, one per click (point it with Move: Q / E turn in 60° steps)
+                    Kit.Button(r, rb, () => (Layouts.Current(building)?.title ?? "Layout") + " >",
+                        () => Layouts.Apply(building.uuid, building.Definition, Layouts.Next(building)), width: 110f);
+                }
                 Kit.Button(r, "Move", () => BuildingPlacement.Move(colony, building), rb, () => !BuildingPlacement.Active);
             });
             RectTransform buttons = Kit.Row(page, 8f);

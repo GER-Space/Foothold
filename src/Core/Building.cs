@@ -22,6 +22,8 @@ namespace Foothold
         public string definitionName;
         /// <summary>The grid cell of the static's center</summary>
         public HexCoord cell;
+        /// <summary>The shape of a road or tunnel piece (title of its definition's LAYOUT), or null</summary>
+        public string layout;
         /// <summary>The static's heading in the group (degrees)</summary>
         public float heading = 0f;
         public BuildingState state = BuildingState.Active;
@@ -91,6 +93,13 @@ namespace Foothold
         /// </summary>
         public bool UpdatePlace(KerbalKonstructs.Core.StaticInstance instance)
         {
+            // a static whose model belongs to another definition now (a layout of it, or an old save's tunnel pieces)
+            BuildingDefinition byModel = BuildingDatabase.GetByModel(instance.model?.name);
+            if (byModel != null && byModel.name != definitionName)
+            {
+                definitionName = byModel.name;
+            }
+            Layouts.Sync(this, instance);
             HexCoord newCell = HexCoord.FromLocal(instance.RelativePosition, FootholdSettings.cellEdge);
             heading = HeadingOf(instance);
             bool changed = !newCell.Equals(cell) || abundance.Count == 0;
@@ -138,6 +147,10 @@ namespace Foothold
             {
                 node.AddValue("launchSite", launchSiteName);
             }
+            if (!string.IsNullOrEmpty(layout))
+            {
+                node.AddValue("layout", layout);
+            }
 
             if (state == BuildingState.UnderConstruction)
             {
@@ -173,6 +186,7 @@ namespace Foothold
             node.TryGetEnum("state", ref building.state, BuildingState.Active);
             node.TryGetValue("workDone", ref building.workDone);
             building.launchSiteName = node.GetValue("launchSite");
+            building.layout = node.GetValue("layout");
 
             foreach (ConfigNode deliveredNode in node.GetNodes("DELIVERED"))
             {

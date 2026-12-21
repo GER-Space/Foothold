@@ -1,5 +1,6 @@
 using KerbalKonstructs.Core;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace Foothold
@@ -91,6 +92,12 @@ namespace Foothold
         public Colony GetColony(string bodyName, string groupName)
         {
             return colonies.TryGetValue(Colony.MakeKey(bodyName, groupName), out Colony colony) ? colony : null;
+        }
+
+        /// <summary>The building of a static, in a colony or an outpost, or null</summary>
+        public Building FindBuilding(string uuid)
+        {
+            return GetColonyOf(uuid)?.GetBuilding(uuid) ?? outposts.Values.Select(o => o.GetBuilding(uuid)).FirstOrDefault(b => b != null);
         }
 
         /// <summary>
