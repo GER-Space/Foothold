@@ -306,10 +306,22 @@ namespace Foothold
         {
             new ListView<Building>(page, b, () => colony.buildings.Where(x => x.Works && (x.Definition.recipes.Count > 0 || x.Definition.mines.Count > 0)), x => x.uuid, (row, building, rb) =>
             {
-                RectTransform r = Kit.PanelRow(row);
-                Kit.Label(r, building.Definition.title, 13f, bold: true, width: 170f);
-                Kit.Label(r, rb, () => Rates(building), 12f, flex: true);
-                Kit.Label(r, rb, () => ProductionNote(building), 12f, width: 160f);
+                RectTransform panel = Kit.Column(row, 2f, 0, "Producer");
+                Kit.Background(panel, Kit.Skin?.box?.normal?.background, Kit.Colors.Row);
+                RectTransform head = Kit.Row(panel, 10f, 10, 6);
+                Kit.Label(head, building.Definition.title, 13f, bold: true, flex: true);
+                Kit.Label(head, rb, () => ProductionNote(building), 12f, width: 200f);
+                // each recipe and mine: what it makes now, and a switch (not everything is needed all the time)
+                foreach (Mine mine in building.Definition.mines)
+                {
+                    Mine m = mine;
+                    ProducerRow(panel, rb, building, Building.MineKey(m), "Mine " + m.resource, () => MineRate(building, m));
+                }
+                foreach (Recipe recipe in building.Definition.recipes)
+                {
+                    Recipe r = recipe;
+                    ProducerRow(panel, rb, building, r.name, r.name, () => RecipeRate(building, r));
+                }
             }, "Nothing produces yet.");
             RectTransform food = Kit.PanelRow(page);
             Kit.Label(food, "Colonists", 13f, bold: true, width: 170f);
@@ -318,20 +330,33 @@ namespace Foothold
             Kit.Label(food, b, () => ColonyTexts.Food(colony), 12f, width: 160f);
         }
 
-        private string Rates(Building building)
+        private static void ProducerRow(RectTransform panel, Bindings rb, Building building, string key, string title, Func<string> rate)
         {
-            double efficiency = colony.Efficiency(building);
-            List<string> parts = new List<string>();
-            foreach (Mine mine in building.Definition.mines)
+            RectTransform line = Kit.Row(panel, 10f, 10, 2);
+            Kit.Label(line, rb, () => building.stopped.Contains(key) ? "<color=" + Kit.RichHex(Kit.Colors.Muted) + ">" + title + "</color>" : title, 12f, width: 150f);
+            Kit.Label(line, rb, () => building.stopped.Contains(key) ? "<color=" + Kit.RichHex(Kit.Colors.Muted) + ">switched off</color>" : rate(), 12f, flex: true);
+            Kit.Button(line, rb, () => building.stopped.Contains(key) ? "Off" : "On", () =>
             {
-                building.abundance.TryGetValue(mine.resource, out double abundance);
-                parts.Add((mine.perDayPerPercent * abundance * 100d * efficiency).ToString("0.#") + " " + mine.resource + " (" + (abundance * 100d).ToString("0.#") + " %)");
-            }
-            foreach (Recipe recipe in building.Definition.recipes)
-            {
-                parts.Add(string.Join(" + ", recipe.outputs.Select(o => (o.amount * efficiency).ToString("0.#") + " " + o.resource)));
-            }
-            return string.Join(", ", parts) + " / day";
+                if (!building.stopped.Remove(key))
+                {
+                    building.stopped.Add(key);
+                }
+            }, width: 60f);
+        }
+
+        private string MineRate(Building building, Mine mine)
+        {
+            building.abundance.TryGetValue(mine.resource, out double abundance);
+            double perDay = mine.perDayPerPercent * abundance * 100d * colony.Efficiency(building) * FootholdSettings.industrySpeed;
+            return perDay.ToString("0.#") + " " + mine.resource + " / day (" + (abundance * 100d).ToString("0.#") + " % here)";
+        }
+
+        private string RecipeRate(Building building, Recipe recipe)
+        {
+            bool lifeSupport = recipe.outputs.Any(o => LifeSupport.Resources.Contains(o.resource));
+            double factor = colony.Efficiency(building) * (lifeSupport ? 1d : FootholdSettings.industrySpeed);
+            string In(IEnumerable<ResourceAmount> list) => string.Join(" + ", list.Select(x => (x.amount * factor).ToString("0.#") + " " + x.resource));
+            return (recipe.inputs.Count > 0 ? In(recipe.inputs) + " -> " : "") + In(recipe.outputs) + " / day";
         }
 
         private string ProductionNote(Building building)

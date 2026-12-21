@@ -22,6 +22,16 @@ namespace Foothold
         public string definitionName;
         /// <summary>The grid cell of the static's center</summary>
         public HexCoord cell;
+        /// <summary>
+        /// Production switched off by the player (Production tab): recipe names, and "MINE:resource" for mines
+        /// </summary>
+        public HashSet<string> stopped = new HashSet<string>();
+
+        public static string MineKey(Mine mine) => "MINE:" + mine.resource;
+
+        public bool Runs(Recipe recipe) => !stopped.Contains(recipe.name);
+        public bool Runs(Mine mine) => !stopped.Contains(MineKey(mine));
+
         /// <summary>The shape of a road or tunnel piece (title of its definition's LAYOUT), or null</summary>
         public string layout;
         /// <summary>The static's heading in the group (degrees)</summary>
@@ -151,6 +161,10 @@ namespace Foothold
             {
                 node.AddValue("layout", layout);
             }
+            foreach (string off in stopped)
+            {
+                node.AddValue("stopped", off);
+            }
 
             if (state == BuildingState.UnderConstruction)
             {
@@ -187,6 +201,10 @@ namespace Foothold
             node.TryGetValue("workDone", ref building.workDone);
             building.launchSiteName = node.GetValue("launchSite");
             building.layout = node.GetValue("layout");
+            foreach (string off in node.GetValues("stopped"))
+            {
+                building.stopped.Add(off);
+            }
 
             foreach (ConfigNode deliveredNode in node.GetNodes("DELIVERED"))
             {

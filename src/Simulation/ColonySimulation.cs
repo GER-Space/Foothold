@@ -48,7 +48,7 @@ namespace Foothold
                     continue;
                 }
 
-                foreach (Mine mine in definition.mines)
+                foreach (Mine mine in definition.mines.Where(building.Runs))
                 {
                     building.abundance.TryGetValue(mine.resource, out double abundance);
                     resources.Add(mine.resource, mine.perDayPerPercent * abundance * 100d * days * efficiency * FootholdSettings.industrySpeed);
@@ -61,7 +61,7 @@ namespace Foothold
                     continue;
                 }
 
-                foreach (Recipe recipe in definition.recipes)
+                foreach (Recipe recipe in definition.recipes.Where(building.Runs))
                 {
                     // industry runs at industrySpeed, food and water as configured
                     bool lifeSupport = recipe.outputs.Any(o => LifeSupport.Resources.Contains(o.resource));
