@@ -147,6 +147,8 @@ namespace Foothold
         /// Statics of Foothold buildings in the colony's group that the colony doesn't know (it missed the placement):
         /// taken in, placed in the game as construction sites, others as finished buildings. Not the one being placed.
         /// </summary>
+        private readonly HashSet<string> missingStatics = new HashSet<string>();
+
         private void AdoptUntracked()
         {
             List<KerbalKonstructs.Core.StaticInstance> statics;
@@ -196,6 +198,13 @@ namespace Foothold
                 if (instance != null)
                 {
                     building.UpdatePlace(instance);
+                }
+                else if (missingStatics.Add(building.uuid))
+                {
+                    // e.g. its model didn't load (KK then can't load the static from the save): the building stays in
+                    // the colony and its static comes back once the model loads again
+                    Log.UserWarning(Key + ": " + (building.Definition?.title ?? building.definitionName) + " " + building.uuid +
+                        " has no static in KK (model " + building.Definition?.model + " not loaded?)");
                 }
             }
             Connectivity.Update(this);
