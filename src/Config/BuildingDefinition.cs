@@ -160,6 +160,11 @@ namespace Foothold
         /// mask of its ground. The first one is the default.
         /// </summary>
         public List<LayoutDefinition> layouts = new List<LayoutDefinition>();
+        /// <summary>Roads lead into this building (false: tunnels)</summary>
+        public bool roadLink = true;
+
+        /// <summary>A piece that lays itself out from its neighbors (layouts with edges: roads)</summary>
+        public bool AutoLayout => layouts.Any(l => l.edges != null);
         /// <summary>A KK facility of the building (FACILITY node: FacilityType and its settings, e.g. a Hangar), or null</summary>
         public ConfigNode facility;
 
@@ -191,6 +196,7 @@ namespace Foothold
             }
             node.TryGetValue("isCore", ref definition.isCore);
             node.TryGetValue("isConnector", ref definition.isConnector);
+            node.TryGetValue("roadLink", ref definition.roadLink);
             node.TryGetValue("colonistCapacity", ref definition.colonistCapacity);
             node.TryGetValue("jobs", ref definition.jobs);
             node.TryGetValue("requiresColony", ref definition.requiresColony);
@@ -218,6 +224,18 @@ namespace Foothold
                     blendMask = layoutNode.GetValue("blendMask"),
                     legacyModel = layoutNode.GetValue("legacyModel")
                 };
+                string edgeList = layoutNode.GetValue("edges");
+                if (edgeList != null)
+                {
+                    layout.edges = new HashSet<int>();
+                    foreach (string part in edgeList.Split(new[] { ',', ' ' }, StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        if (int.TryParse(part, out int edgeIndex) && edgeIndex >= 0 && edgeIndex < 6)
+                        {
+                            layout.edges.Add(edgeIndex);
+                        }
+                    }
+                }
                 if (string.IsNullOrEmpty(layout.title))
                 {
                     Log.UserWarning("Ignoring a LAYOUT without title in " + definition.name);
@@ -272,6 +290,11 @@ namespace Foothold
         public string blendMask;
         /// <summary>A model the shape had its own static of in older versions (placed statics still use it), or null</summary>
         public string legacyModel;
+        /// <summary>
+        /// The cell edges the shape leads to at heading 0 (0..5, counter-clockwise from the one at +30°), for pieces
+        /// that lay themselves out; null for others
+        /// </summary>
+        public HashSet<int> edges;
     }
 
 

@@ -60,7 +60,7 @@ namespace Foothold
 
 
         /// <summary>Spawns the building's static at the vessel and opens KK's placement editor for it</summary>
-        public static void Start(BuildingDefinition definition, Colony target, Vessel vessel, LayoutDefinition layout = null)
+        public static void Start(BuildingDefinition definition, Colony target, Vessel vessel)
         {
             string reason = CannotPlace(definition, target, vessel);
             if (reason != null)
@@ -86,10 +86,6 @@ namespace Foothold
             }
             FootholdScenario.Instance.pendingConstruction.Add(uuid);
             placingUuid = uuid;
-            if (layout != null && layout != definition.layouts.FirstOrDefault())
-            {
-                Layouts.Apply(uuid, definition, layout);
-            }
             ShowGrid(groupName, vessel.mainBody.name, uuid);
         }
 

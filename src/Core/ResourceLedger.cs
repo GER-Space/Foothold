@@ -53,6 +53,18 @@ namespace Foothold
         }
 
         /// <summary>
+        /// Puts an amount back (a cancelled construction site's materials), also above the capacity: like amounts
+        /// above a smaller capacity, it's kept until it's used
+        /// </summary>
+        public void Return(string resource, double amount)
+        {
+            if (amount > 0d)
+            {
+                amounts[resource] = Amount(resource) + amount;
+            }
+        }
+
+        /// <summary>
         /// Takes up to what's there; returns what was taken
         /// </summary>
         public double Take(string resource, double amount)

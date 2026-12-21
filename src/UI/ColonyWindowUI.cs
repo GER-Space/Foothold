@@ -144,6 +144,9 @@ namespace Foothold
             return list;
         }
 
+        private string confirmCancel;
+        private float confirmCancelUntil;
+
         private void BuildBuildings(RectTransform page, Bindings b)
         {
             new ListView<Building>(page, b, () => colony.buildings.Where(x => x.Definition != null), x => x.uuid + x.state, (row, building, rb) =>
@@ -162,11 +165,22 @@ namespace Foothold
                         }
                     }, rb, () => building.MaterialShare < 0.9999d);
                 }
-                if (building.Definition.layouts.Count > 0)
+                if (building.state == BuildingState.UnderConstruction)
                 {
-                    // the next shape, one per click (point it with Move: Q / E turn in 60° steps)
-                    Kit.Button(r, rb, () => (Layouts.Current(building)?.title ?? "Layout") + " >",
-                        () => Layouts.Apply(building.uuid, building.Definition, Layouts.Next(building)), width: 110f);
+                    // gives the site up: the static goes, the materials delivered go back into the stock
+                    Kit.Button(r, rb, () => confirmCancel == building.uuid && Time.unscaledTime < confirmCancelUntil ? "Sure?" : "Cancel", () =>
+                    {
+                        if (confirmCancel == building.uuid && Time.unscaledTime < confirmCancelUntil)
+                        {
+                            confirmCancel = null;
+                            KerbalKonstructs.API.RemoveStatic(building.uuid);
+                        }
+                        else
+                        {
+                            confirmCancel = building.uuid;
+                            confirmCancelUntil = Time.unscaledTime + 4f;
+                        }
+                    }, () => !BuildingPlacement.Active);
                 }
                 Kit.Button(r, "Move", () => BuildingPlacement.Move(colony, building), rb, () => !BuildingPlacement.Active);
             });

@@ -144,11 +144,51 @@ namespace Foothold
 
 
         /// <summary>
+        /// Statics of Foothold buildings in the colony's group that the colony doesn't know (it missed the placement):
+        /// taken in, placed in the game as construction sites, others as finished buildings. Not the one being placed.
+        /// </summary>
+        private void AdoptUntracked()
+        {
+            List<KerbalKonstructs.Core.StaticInstance> statics;
+            try
+            {
+                statics = KerbalKonstructs.API.GetGroupStatics(groupName, bodyName);
+            }
+            catch (Exception)
+            {
+                return;
+            }
+            if (statics == null)
+            {
+                return;
+            }
+            string placing = BuildingPlacement.PlacingUuid;
+            foreach (KerbalKonstructs.Core.StaticInstance instance in statics)
+            {
+                BuildingDefinition definition = BuildingDatabase.GetByModel(instance.model?.name);
+                if (definition == null || instance.UUID == placing || GetBuilding(instance.UUID) != null ||
+                    FootholdScenario.Instance != null && FootholdScenario.Instance.pendingConstruction.Contains(instance.UUID))
+                {
+                    continue;
+                }
+                Building building = new Building { uuid = instance.UUID, definitionName = definition.name };
+                if (instance.isInSavegame && definition.NeedsConstruction)
+                {
+                    building.state = BuildingState.UnderConstruction;
+                }
+                buildings.Add(building);
+                Log.UserWarning(Key + ": took in " + definition.title + " " + instance.UUID + ", which the colony didn't know" +
+                    (building.state == BuildingState.UnderConstruction ? " (as a construction site)" : ""));
+            }
+        }
+
+        /// <summary>
         /// Recalculates which buildings are connected and the storage capacities. Call after buildings were added,
         /// removed or finished.
         /// </summary>
         public void Refresh()
         {
+            AdoptUntracked();
             // where the statics are now (moved in KK's editor since they were placed)
             foreach (Building building in buildings)
             {
@@ -159,6 +199,7 @@ namespace Foothold
                 }
             }
             Connectivity.Update(this);
+            Layouts.AutoLayout(this);
 
             Dictionary<string, double> capacities = new Dictionary<string, double>();
             foreach (Building building in WorkingBuildings)

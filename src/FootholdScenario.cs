@@ -264,6 +264,7 @@ namespace Foothold
                     Log.Screen(definition.title + ": construction site. It needs " + Construction.Describe(definition) + ".");
                 }
                 colony.buildings.Add(building);
+                Log.Normal(colony.Key + ": new building " + definition.title + " " + instance.UUID + (building.state == BuildingState.UnderConstruction ? " (site)" : ""));
             }
             building.UpdatePlace(instance);
 
@@ -293,6 +294,19 @@ namespace Foothold
             }
 
             ColonySimulation.Advance(colony, Planetarium.GetUniversalTime());
+            Building removed = colony.GetBuilding(instance.UUID);
+            if (removed != null && removed.state == BuildingState.UnderConstruction)
+            {
+                // a construction site given up (Cancel, or KK's Destroy): what was delivered goes back into the stock
+                List<string> back = new List<string>();
+                foreach (KeyValuePair<string, double> material in removed.delivered.Where(m => m.Value > 0d))
+                {
+                    colony.resources.Return(material.Key, material.Value);
+                    back.Add(material.Value.ToString("0.#") + " " + material.Key);
+                }
+                Log.Screen((removed.Definition?.title ?? "Construction site") + " cancelled" +
+                    (back.Count > 0 ? ": " + string.Join(", ", back) + " back in the stock" : ""));
+            }
             colony.buildings.RemoveAll(b => b.uuid == instance.UUID);
 
             if (colony.buildings.Count == 0)

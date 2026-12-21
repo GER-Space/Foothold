@@ -15,7 +15,6 @@ namespace Foothold
     {
         private string filter = "All";
         private BuildingDefinition selected;
-        private readonly Dictionary<string, string> chosenLayouts = new Dictionary<string, string>();
 
         private static readonly string[] filters = { "All", "Living", "Production", "Storage", "Launch", "Roads & tunnels", "Decoration" };
 
@@ -117,29 +116,9 @@ namespace Foothold
             {
                 return;
             }
-            LayoutDefinition chosen = ChosenLayout(selected);
             Kit.Picture(details, Preview(selected, 256), 240f, 160f);
             Kit.Label(details, selected.title, 15f, Kit.Colors.Accent, true);
             Kit.Label(details, Size(selected), 12f, Kit.Colors.Muted);
-            if (chosen != null)
-            {
-                // the shape: pick it before placing, or while placing (the piece changes at once); point it with Q / E
-                Kit.Label(details, "Layout", 12f, Kit.Colors.Muted);
-                BuildingDefinition owner = selected;
-                for (int i = 0; i < owner.layouts.Count; i += 3)
-                {
-                    RectTransform line = Kit.Row(details, 4f);
-                    foreach (LayoutDefinition l in owner.layouts.Skip(i).Take(3))
-                    {
-                        LayoutDefinition layout = l;
-                        UnityEngine.UI.Button button = Kit.Button(line, l.title, () => ChooseLayout(owner, layout), width: 76f, height: 26f);
-                        if (l == chosen)
-                        {
-                            button.GetComponentInChildren<TMPro.TextMeshProUGUI>().color = Kit.Colors.Accent;
-                        }
-                    }
-                }
-            }
             Kit.Label(details, Describe(selected), 12f);
             foreach (ResourceAmount cost in selected.buildCost)
             {
@@ -159,10 +138,11 @@ namespace Foothold
                 ? "<color=" + Kit.RichHex(Kit.Colors.Warn) + ">" + reason + "</color>" : "", 12f);
             BuildingDefinition place = selected;
             Kit.Button(details, BuildingPlacement.Active ? "Placing…" : selected.isCore && colony == null ? "Found the colony here" : "Place in the colony",
-                () => BuildingPlacement.Start(place, colony, FlightGlobals.ActiveVessel, ChosenLayout(place)), bindings,
+                () => BuildingPlacement.Start(place, colony, FlightGlobals.ActiveVessel), bindings,
                 () => !BuildingPlacement.Active && BuildingPlacement.CannotPlace(place, colony, FlightGlobals.ActiveVessel) == null, height: 34f);
             Kit.Label(details, "Snaps to the hex grid and turns in 60° steps (KK's placement editor: Q / E)." +
-                (chosen != null ? " The layout can be changed while placing, and later in the colony's Buildings tab." : ""), 11f, Kit.Colors.Muted);
+                (selected.AutoLayout ? " The road lays itself out from its neighbors." :
+                 selected.layouts.Count > 0 ? " Pick its shape with the Variant row of KK's placement editor." : ""), 11f, Kit.Colors.Muted);
         }
 
         /// <summary>KK's picture of the building's model (rendered once, kept by KK), or null</summary>
@@ -178,27 +158,6 @@ namespace Foothold
                 Log.UserWarning("No preview of " + model + ": " + e.Message);
                 return null;
             }
-        }
-
-        /// <summary>The layout chosen for a building with layouts (the first one until another is picked), or null</summary>
-        private LayoutDefinition ChosenLayout(BuildingDefinition d)
-        {
-            if (d.layouts.Count == 0)
-            {
-                return null;
-            }
-            return chosenLayouts.TryGetValue(d.name, out string title) ? d.layouts.FirstOrDefault(l => l.title == title) ?? d.layouts[0] : d.layouts[0];
-        }
-
-        private void ChooseLayout(BuildingDefinition d, LayoutDefinition layout)
-        {
-            chosenLayouts[d.name] = layout.title;
-            // the piece being placed takes it at once
-            if (BuildingPlacement.Placing == d && BuildingPlacement.PlacingUuid != null)
-            {
-                Layouts.Apply(BuildingPlacement.PlacingUuid, d, layout);
-            }
-            Rebuild();
         }
 
         private static string Size(BuildingDefinition d)

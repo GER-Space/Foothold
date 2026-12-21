@@ -8,6 +8,10 @@ way. Edges are numbered counter-clockwise from the one at +30 degrees (between t
     straight   0, 3          sharp     0, 1 (60 degree bend)     y        0, 2, 4
     bend       0, 2          end       0 (dead end)              x        0, 1, 3, 4
     branch_l   0, 1, 3       branch_r  0, 3, 5                   plaza    all six (asphalt over the whole cell)
+    fan        0, 1, 2       four_a    0, 1, 2, 3                four_b   0, 1, 2, 4         five   0, 1, 2, 3, 4
+
+In a Foothold colony the road lays itself out: Foothold picks the shape and heading from the neighbors (roads, and
+buildings at a road's ends; the LAYOUT nodes of Foothold_Road with their edges).
 
 Layers: asphalt road (red) 7 m wide, yellow edge lines (green), concrete kerbs (blue); the rest of the cell is the
 planet's terrain, so a road looks like it was laid on the ground.
@@ -31,6 +35,8 @@ KERB = 0.5                # concrete outside the asphalt (m)
 VARIANTS = [
     ("straight", (0, 3)), ("bend", (0, 2)), ("sharp", (0, 1)), ("end", (0,)), ("y", (0, 2, 4)),
     ("branch_l", (0, 1, 3)), ("branch_r", (0, 3, 5)), ("x", (0, 1, 3, 4)), ("plaza", (0, 1, 2, 3, 4, 5)),
+    # the rest of the shapes Foothold's automatic road layout can need (every set of edges, turned in 60° steps)
+    ("fan", (0, 1, 2)), ("four_a", (0, 1, 2, 3)), ("four_b", (0, 1, 2, 4)), ("five", (0, 1, 2, 3, 4)),
 ]
 
 s = fs.Static("Foothold_Road_S", side=1, folder="Roads")
