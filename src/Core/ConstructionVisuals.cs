@@ -25,9 +25,10 @@ namespace Foothold
 
         private const float pole = 0.15f;
         private const float lift = 2.0f;                       // one scaffold level
+        private const float minHeight = 3.0f;                  // even a flat building's scaffold is this high
         private static readonly Color poleColor = new Color(0.55f, 0.56f, 0.58f);
         private static readonly Color plankColor = new Color(0.62f, 0.48f, 0.3f);
-        private static readonly Color netColor = new Color(0.95f, 0.6f, 0.15f);
+        private static readonly Color netColor = new Color(0.95f, 0.6f, 0.15f, 0.35f);
 
         private readonly Dictionary<string, Site> sites = new Dictionary<string, Site>();
         private float nextCheck = 0f;
@@ -38,7 +39,8 @@ namespace Foothold
             Shader shader = Shader.Find("KSP/Diffuse");
             poleMaterial = new Material(shader) { color = poleColor };
             plankMaterial = new Material(shader) { color = plankColor };
-            netMaterial = new Material(shader) { color = netColor };
+            // the net lets the light through: see-through and unlit, so it's no black lid seen from inside
+            netMaterial = new Material(Shader.Find("KSP/Alpha/Unlit Transparent") ?? shader) { color = netColor };
         }
 
         private void OnDestroy()
@@ -160,8 +162,8 @@ namespace Foothold
                 sites[uuid] = site;
                 site.height = -1f;
             }
-            float full = Mathf.Max(lift, site.bounds.max.y);
-            float height = Mathf.Max(lift, Mathf.Ceil(full * (0.33f + 0.67f * progress) / lift) * lift);
+            float full = Mathf.Max(minHeight, site.bounds.max.y);
+            float height = Mathf.Max(minHeight, Mathf.Ceil(full * (0.33f + 0.67f * progress) / lift) * lift);
             if (Mathf.Abs(height - site.height) < 0.01f && site.scaffold != null)
             {
                 return;
@@ -240,16 +242,23 @@ namespace Foothold
             // the net: a flat hexagon over the top level
             GameObject net = new GameObject("net");
             net.transform.SetParent(scaffold.transform, false);
-            Vector3[] vertices = new Vector3[outline.Count + 1];
-            int[] triangles = new int[outline.Count * 6];
-            vertices[0] = new Vector3(0f, floor + height + 0.05f, 0f);
-            for (int k = 0; k < outline.Count; k++)
+            // the top and the bottom face each with their own vertices (shared ones get normals that cancel out)
+            int count = outline.Count;
+            Vector3[] vertices = new Vector3[(count + 1) * 2];
+            int[] triangles = new int[count * 6];
+            for (int f = 0; f < 2; f++)
             {
-                vertices[k + 1] = new Vector3(outline[k].x * 0.98f, floor + height + 0.05f, outline[k].y * 0.98f);
-                int next = (k + 1) % outline.Count + 1;
-                // both faces, it's seen from below and above
-                triangles[k * 6] = 0; triangles[k * 6 + 1] = next; triangles[k * 6 + 2] = k + 1;
-                triangles[k * 6 + 3] = 0; triangles[k * 6 + 4] = k + 1; triangles[k * 6 + 5] = next;
+                int o = f * (count + 1);
+                vertices[o] = new Vector3(0f, floor + height + 0.05f, 0f);
+                for (int k = 0; k < count; k++)
+                {
+                    vertices[o + k + 1] = new Vector3(outline[k].x * 0.98f, floor + height + 0.05f, outline[k].y * 0.98f);
+                    int next = o + (k + 1) % count + 1;
+                    int t = (f * count + k) * 3;
+                    triangles[t] = o;
+                    triangles[t + 1] = f == 0 ? next : o + k + 1;
+                    triangles[t + 2] = f == 0 ? o + k + 1 : next;
+                }
             }
             Mesh mesh = new Mesh { vertices = vertices, triangles = triangles };
             mesh.RecalculateNormals();
