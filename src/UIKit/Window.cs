@@ -158,7 +158,10 @@ namespace Foothold.UIKit
         }
 
 
-        /// <summary>Refreshes the window twice a second; holds the camera lock while the mouse is over it</summary>
+        /// <summary>
+        /// Refreshes the window twice a second; while the mouse is over it, locks the camera and the Space Center's
+        /// buildings
+        /// </summary>
         private class WindowBehaviour : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
         {
             internal Window window;
@@ -179,7 +182,8 @@ namespace Foothold.UIKit
             {
                 if (!locked)
                 {
-                    InputLockManager.SetControlLock(ControlTypes.CAMERACONTROLS, LockId);
+                    // the camera, and at the Space Center its buildings (their tooltips and clicks)
+                    InputLockManager.SetControlLock(ControlTypes.CAMERACONTROLS | ControlTypes.KSC_FACILITIES, LockId);
                     locked = true;
                 }
             }

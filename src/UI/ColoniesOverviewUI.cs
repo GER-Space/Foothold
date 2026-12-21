@@ -124,7 +124,7 @@ namespace Foothold
             RectTransform row = Kit.PanelRow(parent, 8f);
             Kit.Label(row, "   " + outpost.groupName, 13f, bold: true, width: widths[0]);
             Kit.Label(row, outpost.bodyName, 12f, width: widths[1]);
-            Kit.Label(row, "outpost", 12f, Kit.Colors.Muted, width: widths[2] + widths[3] + widths[4] + widths[5] + 24f);
+            Kit.Label(row, "outpost", 12f, Kit.Colors.Muted, width: widths[2]);
             Kit.Label(row, b, () => string.Join(", ", outpost.terrainWorks.Select(w => w.Title + (w.state == TerrainWorkState.Done ? " (done)" :
                 " (" + (100d * w.workDone / System.Math.Max(1e-6, w.HoursNeeded)).ToString("0") + " %)"))) +
                 (outpost.buildings.Count > 0 ? (outpost.terrainWorks.Count > 0 ? ", " : "") + outpost.buildings.Count + " decoration(s)" : ""), 12f, flex: true);
