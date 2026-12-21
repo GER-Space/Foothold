@@ -51,7 +51,7 @@ def rig(s):
     s.add_part("blade", STEEL, lambda bm: box(bm, (L / 2 + 0.32, 0, -0.05), (0.06, W * 1.1, 0.45)), collider=False)
 
 
-s = fs.Static("Foothold_ConstructionRig", radius=0, folder=os.path.join("..", "Parts", "Machines"))
+s = fs.Static("Foothold_ConstructionRig", side=1, folder=os.path.join("..", "Parts", "Machines"))
 rig(s)
 mu = export_object(s.root, os.path.join(OUT, "Foothold_ConstructionRig.mu"))
 for message in mu.messages:

@@ -22,7 +22,7 @@ namespace Foothold
         public string definitionName;
         /// <summary>The grid cell of the static's center</summary>
         public HexCoord cell;
-        /// <summary>The static's heading in the group (degrees): which half a half building covers</summary>
+        /// <summary>The static's heading in the group (degrees)</summary>
         public float heading = 0f;
         public BuildingState state = BuildingState.Active;
 
@@ -92,12 +92,9 @@ namespace Foothold
         public bool UpdatePlace(KerbalKonstructs.Core.StaticInstance instance)
         {
             HexCoord newCell = HexCoord.FromLocal(instance.RelativePosition, FootholdSettings.cellEdge);
-            float newHeading = HeadingOf(instance);
-            bool turned = Footprint.HalfSide(newHeading) != Footprint.HalfSide(heading);
-            heading = newHeading;
+            heading = HeadingOf(instance);
             bool changed = !newCell.Equals(cell) || abundance.Count == 0;
             cell = newCell;
-            changed |= turned;
             BuildingDefinition definition = Definition;
             if (changed && definition != null && definition.mines.Count > 0 && instance.CelestialBody != null)
             {

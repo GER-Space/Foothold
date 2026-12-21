@@ -3,8 +3,8 @@ Shared code of the Foothold model scripts: Kerbal Konstructs statics on the Foot
 Blender as a Python module (bpy) and taniwha's io_object_mu.
 
 A Foothold static has
-  - "ground": one mesh for the top (the hex cells of its footprint), a sloped skirt that runs into the ground and a
-    buried foundation for uneven terrain. It is drawn by KK's terrain shader (KKTerrain module, KK/Terrain), and
+  - "ground": one mesh for the top (a six-sided base of whole and half hex cells, see footprint_polygons) and a
+    sloped skirt that runs into the ground. It is drawn by KK's terrain shader (KKTerrain module, KK/Terrain), and
     its blend mask (UV2) chooses the layers, each drawn over the one before:
         black  the planet's own terrain
         red    tarmac (mesh UV1 with the tarmac tiling), KSC asphalt
@@ -17,7 +17,7 @@ A Foothold static has
 
 Usage in a model script:
     import foothold_static as fs
-    s = fs.Static("Foothold_Platform_M", radius=1, folder="Platforms")
+    s = fs.Static("Foothold_Platform_M", side=fs.SIZES["M"], folder="Platforms")
     s.build_ground(); s.build_collider(); s.add_snap_points()
     r, g, b = ...  (numpy arrays from s.mask_grid(), s.edge_distance(), fs.cover(), fs.band())
     s.save_mask(r, g, b)
@@ -91,18 +91,30 @@ def _key(v):
     return (round(v.x, 3), round(v.y, 3))
 
 
-def footprint_polygons(radius, half=False):
-    """The top faces of the footprint: the hex cells of the disk, or for a half static (Foothold's half = true) the
-    cells in front of the line through the center (+y, KK's forward) and the cells on it cut through their corners
-    at 0° and 180° (a trapezoid, the half towards +y), so the static gets one straight edge along the line."""
+# the sizes of the six-sided bases: cells on each side (1, 4, 16, 25, 49 cells; see Foothold's Footprint)
+SIZES = {"S": 1, "M": 4, "L": 5, "XL": 7}
+
+
+def footprint_polygons(side):
+    """The top faces of a six-sided base with this many cells on each side: a regular flat-top hexagon around the
+    center cell, its edges along the lines through cell centers and corners. Cells inside are whole; the cells its
+    edges run through are cut through two corners, and their inner half (a trapezoid) is kept."""
+    apothem = side * CELL_EDGE * math.sqrt(3) / 2
+    normals = [Vector((math.cos(math.radians(30 + 60 * i)), math.sin(math.radians(30 + 60 * i)), 0)) for i in range(6)]
     polygons = []
-    for q, r in disk(radius):
+    for q, r in disk(side):
         c = cell_center(q, r)
         corners = hex_corners(c)
-        if not half or c.y > 0.01:
+        reach = [c.dot(n) for n in normals]
+        far = max(reach)
+        if far < apothem - 0.01:
             polygons.append(corners)
-        elif c.y > -0.01:
-            polygons.append(corners[0:4])
+        elif far < apothem + 0.01:
+            hits = [i for i, d in enumerate(reach) if abs(d - apothem) < 0.01]
+            assert len(hits) == 1, "a side of %d cells would cut a corner cell in thirds" % side
+            facing = 30 + 60 * hits[0] + 180          # the kept half faces the center
+            polygons.append([c + Vector((CELL_EDGE * math.cos(math.radians(facing - 90 + 60 * i)),
+                                         CELL_EDGE * math.sin(math.radians(facing - 90 + 60 * i)), 0)) for i in range(4)])
     return polygons
 
 
@@ -220,13 +232,13 @@ def shared_textures():
 
 
 class Static:
-    def __init__(self, name, radius, folder, half=False):
+    def __init__(self, name, side, folder):
         self.name = name
-        self.radius = radius
+        self.side = side
         self.out = os.path.join(STATICS, folder)
         os.makedirs(self.out, exist_ok=True)
 
-        self.cells = footprint_polygons(radius, half)
+        self.cells = footprint_polygons(side)
         self.loop = footprint_loop(self.cells)
         self.offsets = mitred_offsets(self.loop)
         n = len(self.loop)
@@ -440,7 +452,7 @@ class Static:
 
         across = round(2 * (max(v.length for v in self.loop) + SKIRT_OUT))
         if launch_site:
-            size = round(2 * CELL_EDGE * math.sqrt(3) * self.radius)   # the inner circle of the footprint's cells
+            size = round(self.side * CELL_EDGE * math.sqrt(3))   # the inner circle of the six-sided base
             site = """	DefaultLaunchPadTransform = launchPos
 	DefaultLaunchSiteLength = %d
 	DefaultLaunchSiteWidth = %d

@@ -1,7 +1,7 @@
 """
 Foothold test model: a rocket landing pad for moons (Foothold_LandingPad_L).
 
-A large hex platform (radius 2 = 19 cells) with the Foothold ground (see foothold_static.py): asphalt top, a concrete
+A large six-sided platform (5 cells on a side, 25 cells) with the Foothold ground (see foothold_static.py): asphalt top, a concrete
 band along the outer edge, yellow landing markings (ring, cross, border line), glowing edge markers and launchPos for
 a KK launch site.
 
@@ -20,7 +20,7 @@ fs.shared_textures()
 CONCRETE_BAND = 1.5       # concrete along the outer edge (m)
 BORDER_LINE = (1.5, 2.3)  # yellow border line, distance from the outer edge (m)
 
-s = fs.Static("Foothold_LandingPad_L", radius=2, folder="LandingPad")
+s = fs.Static("Foothold_LandingPad_L", side=fs.SIZES["L"], folder="LandingPad")
 s.build_ground()
 s.build_collider()
 s.add_snap_points()
@@ -40,7 +40,7 @@ red = fs.cover(edge, px)
 s.save_mask(red, paint * red, red * fs.cover(CONCRETE_BAND - edge, px))
 
 s.finish(title="Foothold Landing Pad (large)",
-         description="A large hex platform for landing rockets on moons, with a sloped skirt and a buried foundation for uneven ground.",
+         description="A large six-sided platform for landing rockets on moons, with a sloped skirt.",
          launch_site=True)
 
 if args.render:

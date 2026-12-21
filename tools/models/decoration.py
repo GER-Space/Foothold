@@ -24,7 +24,7 @@ WHITE = (0.88, 0.88, 0.86)
 
 
 def edge_light(name, color, title, description):
-    s = fs.Static(name, radius=0, folder="Decoration")
+    s = fs.Static(name, side=1, folder="Decoration")
     s.add_part("base", GREY, lambda bm: box(bm, (0, 0, 0.1), (0.4, 0.4, 0.2)))
     s.add_part("post", YELLOW, lambda bm: cylinder(bm, (0, 0, 0.375), 0.05, 0.35, segments=8), collider=False, smooth=True)
     s.add_part("lamp", color, lambda bm: cylinder(bm, (0, 0, 0.62), 0.11, 0.16, segments=12, radius2=0.08), shader="KSP/Unlit", collider=False, smooth=True)
@@ -33,7 +33,7 @@ def edge_light(name, color, title, description):
 
 
 def flag():
-    s = fs.Static("Foothold_Flag_S", radius=0, folder="Decoration")
+    s = fs.Static("Foothold_Flag_S", side=1, folder="Decoration")
     s.add_part("foot", GREY, lambda bm: cylinder(bm, (0, 0, 0.15), 0.35, 0.3, segments=16))
     s.add_part("pole", WHITE, lambda bm: cylinder(bm, (0, 0, 3.3), 0.06, 6.0, segments=10), smooth=True)
     s.add_part("knob", WHITE, lambda bm: cylinder(bm, (0, 0, 6.35), 0.1, 0.1, segments=10), collider=False, smooth=True)

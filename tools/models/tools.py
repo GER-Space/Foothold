@@ -57,7 +57,7 @@ TOOLS = [
 ]
 
 for name, make, title, description, volume in TOOLS:
-    s = fs.Static(name, radius=0, folder=os.path.join("..", "Parts", "Tools"))
+    s = fs.Static(name, side=1, folder=os.path.join("..", "Parts", "Tools"))
     make(s)
     mu = export_object(s.root, os.path.join(PARTS, name + ".mu"))
     for message in mu.messages:

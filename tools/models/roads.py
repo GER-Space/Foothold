@@ -33,7 +33,7 @@ VARIANTS = [
     ("branch_l", (0, 1, 3)), ("branch_r", (0, 3, 5)), ("x", (0, 1, 3, 4)), ("plaza", (0, 1, 2, 3, 4, 5)),
 ]
 
-s = fs.Static("Foothold_Road_S", radius=0, folder="Roads")
+s = fs.Static("Foothold_Road_S", side=1, folder="Roads")
 s.build_ground()
 s.build_collider()
 s.add_snap_points()

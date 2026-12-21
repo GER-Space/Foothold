@@ -6,7 +6,7 @@ namespace Foothold
 {
     /// <summary>
     /// A cell of a footprint, whole or half. A half cell is the cell cut through two opposite corners: a trapezoid
-    /// with three normal edges and one straight edge of twice the length. side: -1 for a whole cell, else the
+    /// with three normal edges and one straight edge of twice the length (the edge of a six-sided base). side: -1 for a whole cell, else the
     /// direction (index into HexCoord's directions) its middle normal edge faces; it has the normal edges side - 1,
     /// side and side + 1, and its straight edge faces side + 3.
     /// </summary>
@@ -102,74 +102,78 @@ namespace Foothold
 
 
     /// <summary>
-    /// The cells a building covers: a disk of whole cells, or, for a half building (half = true), the half of the
-    /// disk in front of the line through its center: whole cells in front, the cells on the line cut in half, so
-    /// the building has one straight edge. Which half depends on the building's heading (60° steps): at heading 0
-    /// it is the half towards +z (the group's forward).
+    /// The cells a building covers: a six-sided base around its center cell, a regular flat-top hexagon with this
+    /// many cells on each side (1, 2, 4, 5, 7, ...; 3 or 6 would cut the corner cells in thirds). Its edges are
+    /// straight: they run along the lines through cell centers and corners, so the cells inside are whole and the
+    /// cells an edge runs through are cut in half (the inner half, facing the center). Two bases side by side meet
+    /// whole cell to whole cell and half to half (the two halves of a cell). It looks the same at every heading.
     /// </summary>
     public static class Footprint
     {
-        public static List<CellPart> Of(BuildingDefinition definition, HexCoord center, float heading)
+        /// <summary>The sizes in Buildings.cfg (S, M, L, XL): cells on a side</summary>
+        public static readonly int[] Sizes = { 1, 4, 5, 7 };
+
+        public static List<CellPart> Of(BuildingDefinition definition, HexCoord center, float heading = 0f)
         {
-            int radius = definition != null ? definition.radius : 0;
+            int side = definition != null ? definition.side : 1;
             List<CellPart> parts = new List<CellPart>();
-            if (definition == null || !definition.half)
+            double apothem = side * Math.Sqrt(3d) / 2d;      // in cell edges
+            foreach (HexCoord cell in center.Disk(Reach(side)))
             {
-                foreach (HexCoord cell in center.Disk(radius))
+                Vector3 offset = (cell - center).ToLocal(1f);
+                double far = double.MinValue;
+                int farSide = -1;
+                int hits = 0;
+                for (int i = 0; i < 6; i++)
+                {
+                    float angle = HexCoord.DirectionAngle(i) * Mathf.Deg2Rad;
+                    double reach = offset.x * Math.Cos(angle) + offset.z * Math.Sin(angle);
+                    if (Math.Abs(reach - apothem) < 0.01d)
+                    {
+                        hits++;
+                    }
+                    if (reach > far)
+                    {
+                        far = reach;
+                        farSide = i;
+                    }
+                }
+                if (far < apothem - 0.01d)
                 {
                     parts.Add(new CellPart(cell));
                 }
-                return parts;
-            }
-            int side = HalfSide(heading);
-            HexCoord facing = HexCoord.Direction(side);
-            foreach (HexCoord cell in center.Disk(radius))
-            {
-                // in front of the line through the center, on it (cut in half), or behind it
-                double front = Front(cell - center, facing);
-                if (front > 0.01d)
+                else if (far < apothem + 0.01d && hits == 1)
                 {
-                    parts.Add(new CellPart(cell));
-                }
-                else if (front > -0.01d)
-                {
-                    parts.Add(new CellPart(cell, side));
+                    // the edge in direction farSide cuts the cell: the inner half faces back to the center
+                    parts.Add(new CellPart(cell, (farSide + 3) % 6));
                 }
             }
             return parts;
         }
 
-        /// <summary>How far a cell offset lies in the facing direction (cell steps)</summary>
-        private static double Front(HexCoord offset, HexCoord facing)
+        /// <summary>The farthest cell steps from the center a base of this size covers</summary>
+        public static int Reach(int side) => Math.Max(0, 2 * side / 3);
+
+        public static int Reach(BuildingDefinition definition) => Reach(definition != null ? definition.side : 1);
+
+        /// <summary>A valid size: at least 1, not a multiple of 3 (one less then)</summary>
+        public static int ValidSide(int side)
         {
-            Vector3 a = offset.ToLocal(1f);
-            Vector3 b = facing.ToLocal(1f);
-            return (a.x * b.x + a.z * b.z) / b.magnitude;
+            side = Math.Max(1, side);
+            return side % 3 == 0 ? side - 1 : side;
         }
 
-        /// <summary>The side a half building's half faces at this heading (degrees, the static's local y rotation)</summary>
-        public static int HalfSide(float heading)
-        {
-            // Unity turns +z by heading clockwise (seen from above): the half faces 90° - heading
-            int steps = Mathf.RoundToInt(heading / 60f);
-            return ((steps - 1) % 6 + 6) % 6;
-        }
-
-        /// <summary>Cells covered (a half counts one half)</summary>
+        /// <summary>Cells covered (side², the halves count one half)</summary>
         public static double Cells(BuildingDefinition definition)
         {
-            if (definition == null)
-            {
-                return 1d;
-            }
-            int whole = HexCoord.DiskSize(definition.radius);
-            return definition.half ? whole / 2d : whole;
+            int side = definition != null ? definition.side : 1;
+            return side * side;
         }
 
         public static string CellsText(BuildingDefinition definition)
         {
             double cells = Cells(definition);
-            return cells == 0.5d ? "half a cell" : cells.ToString("0.#") + (cells == 1d ? " cell" : " cells");
+            return cells.ToString("0") + (cells == 1d ? " cell" : " cells");
         }
 
         public static bool AnyOverlap(IEnumerable<CellPart> a, ICollection<CellPart> b)

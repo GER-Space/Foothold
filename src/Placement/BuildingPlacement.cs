@@ -236,7 +236,6 @@ namespace Foothold
         // outlines of the buildings' and the new building's whole and half cells, drawn over the grid
         private readonly List<LineRenderer> parts = new List<LineRenderer>();
         private HexCoord lastCell = new HexCoord(int.MinValue, 0);
-        private int lastSide = -2;
 
         internal void Setup(GroupCenter groupCenter, Colony target, BuildingDefinition placing, string placingUuid)
         {
@@ -252,14 +251,14 @@ namespace Foothold
             HexCoord origin = new HexCoord(0, 0);
             if (colony != null && colony.buildings.Count > 0)
             {
-                foreach (HexCoord cell in colony.buildings.SelectMany(b => b.cell.Disk((b.Definition?.radius ?? 0) + margin)))
+                foreach (HexCoord cell in colony.buildings.SelectMany(b => b.cell.Disk(Footprint.Reach(b.Definition) + margin)))
                 {
                     area.Add(cell);
                 }
             }
             else
             {
-                foreach (HexCoord cell in origin.Disk(margin + definition.radius))
+                foreach (HexCoord cell in origin.Disk(margin + Footprint.Reach(definition)))
                 {
                     area.Add(cell);
                 }
@@ -323,11 +322,9 @@ namespace Foothold
             }
             HexCoord cell = HexCoord.FromLocal(instance.gameObject.transform.localPosition, FootholdSettings.cellEdge);
             float heading = Building.HeadingOf(instance);
-            int side = definition.half ? Footprint.HalfSide(heading) : -1;
-            if (cell != lastCell || side != lastSide)
+            if (cell != lastCell)
             {
                 lastCell = cell;
-                lastSide = side;
                 Recolor(cell, heading);
             }
         }

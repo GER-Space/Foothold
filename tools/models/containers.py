@@ -50,7 +50,7 @@ CRATES = [
 ]
 
 for name, band, title, description, resources, mass, cost in CRATES:
-    s = fs.Static(name, radius=0, folder=os.path.join("..", "Parts", "Containers"))
+    s = fs.Static(name, side=1, folder=os.path.join("..", "Parts", "Containers"))
     crate(s, band)
     mu = export_object(s.root, os.path.join(OUT, name + ".mu"))
     for message in mu.messages:

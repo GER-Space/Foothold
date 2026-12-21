@@ -135,7 +135,7 @@ def light_strips(path):
 
 
 def make(name, paths, hub=False, title="", description=""):
-    s = fs.Static(name, radius=0, folder="Tunnels")
+    s = fs.Static(name, side=1, folder="Tunnels")
     s.build_ground()
     s.build_collider()
     s.add_snap_points()

@@ -19,7 +19,7 @@ import foothold_static as fs  # noqa: E402
 args = fs.parse_args()
 fs.shared_textures()
 
-s = fs.Static("Foothold_GroundSlab", radius=0, folder="Terrain")
+s = fs.Static("Foothold_GroundSlab", side=1, folder="Terrain")
 s.set_square(5.0)
 s.build_ground()
 s.build_collider()

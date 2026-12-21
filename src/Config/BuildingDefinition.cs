@@ -89,7 +89,7 @@ namespace Foothold
 
     /// <summary>
     /// What a KK model does in a colony: a FOOTHOLD_BUILDING config node. The building's static is a KK static of
-    /// that model; the building covers a disk of grid cells around the static's cell.
+    /// that model; the building covers a six-sided base of grid cells around the static's cell.
     /// </summary>
     /// <summary>
     /// A building's KK launch site (LAUNCH_SITE node): the kind of vessels (VAB, SPH or Any) and the limits of what
@@ -124,10 +124,8 @@ namespace Foothold
         /// <summary>The KK model (name of its STATIC config) this definition is for</summary>
         public string model;
         public string title;
-        /// <summary>Radius of the hex footprint: 0 = 1 cell, 1 = 7 cells, 2 = 19 cells, 3 = 37 cells</summary>
-        public int radius = 0;
-        /// <summary>Half of the disk, cut through the line through its center (one straight edge; see Footprint)</summary>
-        public bool half = false;
+        /// <summary>The six-sided base: cells on each side (1 = 1 cell, 4 = 16, 5 = 25, 7 = 49; see Footprint)</summary>
+        public int side = 1;
         /// <summary>A colony's core: it is founded with one, and buildings work when they're connected to one</summary>
         public bool isCore = false;
         /// <summary>A road or tunnel piece: only connects buildings</summary>
@@ -176,9 +174,16 @@ namespace Foothold
                 return null;
             }
             definition.title = node.GetValue("title") ?? definition.name;
-            node.TryGetValue("radius", ref definition.radius);
-            definition.radius = Math.Max(0, Math.Min(3, definition.radius));
-            node.TryGetValue("half", ref definition.half);
+            int radius = 0;
+            if (node.TryGetValue("side", ref definition.side))
+            {
+                definition.side = Footprint.ValidSide(definition.side);
+            }
+            else if (node.TryGetValue("radius", ref radius))
+            {
+                // the old round footprints (radius 0..3): the base of the same size
+                definition.side = Footprint.Sizes[Math.Max(0, Math.Min(3, radius))];
+            }
             node.TryGetValue("isCore", ref definition.isCore);
             node.TryGetValue("isConnector", ref definition.isConnector);
             node.TryGetValue("colonistCapacity", ref definition.colonistCapacity);

@@ -2,15 +2,15 @@
 Foothold building placeholders: simple shapes on Foothold platforms, one per building in Buildings.cfg, so colonies
 can be laid out and tested before the real models exist.
 
-    Foothold_Core_M        hex tower with a glass dome and an antenna (7 cells)
-    Foothold_Habitat_M     a large dome and three small ones, joined by tubes (7 cells)
-    Foothold_Greenhouse_M  two green vaulted halls and a pump house (7 cells)
-    Foothold_Mine_M        headframe, conveyor, hopper and an ore heap (7 cells)
-    Foothold_Refinery_M    three tanks, a process hall, pipes and a chimney (7 cells)
-    Foothold_Workshop_L    a large hangar with a door facing forward (+z in KK), offices and a gantry crane (19 cells)
-    Foothold_Warehouse_M   a long hall with roller doors and stacked containers (7 cells)
-    Foothold_Hangar_M      a vaulted hall with a large door to the front, a KK hangar (7 cells)
-    Foothold_FuelDepot_M   four upright tanks, two monopropellant tanks and a pump house (7 cells)
+    Foothold_Core_M        hex tower with a glass dome and an antenna (16 cells)
+    Foothold_Habitat_M     a large dome and three small ones, joined by tubes (16 cells)
+    Foothold_Greenhouse_M  two green vaulted halls and a pump house (16 cells)
+    Foothold_Mine_M        headframe, conveyor, hopper and an ore heap (16 cells)
+    Foothold_Refinery_M    three tanks, a process hall, pipes and a chimney (16 cells)
+    Foothold_Workshop_L    a large hangar with a door facing forward (+z in KK), offices and a gantry crane (25 cells)
+    Foothold_Warehouse_M   a long hall with roller doors and stacked containers (16 cells)
+    Foothold_Hangar_M      a vaulted hall with a large door to the front, a KK hangar (16 cells)
+    Foothold_FuelDepot_M   four upright tanks, two monopropellant tanks and a pump house (16 cells)
 
 The ground is the same as the platforms' (asphalt top, concrete edge, terrain skirt, snap points); each part of a
 building has a convex mesh collider.
@@ -47,8 +47,8 @@ WARM = (1.0, 0.82, 0.5)
 RED = (0.9, 0.15, 0.1)
 
 
-def start(name, radius):
-    s = fs.Static(name, radius=radius, folder="Buildings")
+def start(name, size):
+    s = fs.Static(name, side=fs.SIZES[size], folder="Buildings")
     s.build_ground()
     s.build_collider()
     s.add_snap_points()
@@ -57,13 +57,13 @@ def start(name, radius):
     red = fs.cover(edge, s.px)
     blue = red * fs.cover(CONCRETE_BAND - edge, s.px)
     # the platform of the same size has this mask already (platforms.py): share it, KK loads each texture once
-    s.mask_url = "Foothold/Statics/Platforms/Foothold_Platform_%s_Mask" % ["S", "M", "L", "XL"][radius]
+    s.mask_url = "Foothold/Statics/Platforms/Foothold_Platform_%s_Mask" % size
     s.preview = fs.preview_colors(red, red * 0, blue)
     return s
 
 
 def core():
-    s = start("Foothold_Core_M", 1)
+    s = start("Foothold_Core_M", "M")
     s.add_part("tier1", LIGHT, lambda bm: hex_prism(bm, (0, 0), 9, T, 6))
     s.add_part("tier2", WHITE, lambda bm: hex_prism(bm, (0, 0), 6, T + 6, 4))
     s.add_part("dome", GLASS, lambda bm: dome(bm, (0, 0, T + 10), 4.5), smooth=True)
@@ -78,7 +78,7 @@ def core():
 
 
 def habitat():
-    s = start("Foothold_Habitat_M", 1)
+    s = start("Foothold_Habitat_M", "M")
     s.add_part("drum", LIGHT, lambda bm: cylinder(bm, (0, 0, T + 1), 8, 2, segments=32))
     s.add_part("dome", WHITE, lambda bm: dome(bm, (0, 0, T + 2), 8, segments=32), smooth=True)
     s.add_part("band", WARM, lambda bm: cylinder(bm, (0, 0, T + 1.2), 8.05, 0.5, segments=32, caps=False), shader="KSP/Unlit", collider=False, smooth=True)
@@ -93,7 +93,7 @@ def habitat():
 
 
 def greenhouse():
-    s = start("Foothold_Greenhouse_M", 1)
+    s = start("Foothold_Greenhouse_M", "M")
     for i, y in enumerate((-6.0, 6.0)):
         s.add_part("hall%d" % i, (0.55, 0.82, 0.50), lambda bm, y=y: vault(bm, (0, y, T), 4.5, 26, axis='X'), smooth=True)
         for k in range(7):
@@ -105,7 +105,7 @@ def greenhouse():
 
 
 def mine():
-    s = start("Foothold_Mine_M", 1)
+    s = start("Foothold_Mine_M", "M")
     hx, hy = -8.0, 0.0
     for dx in (-2.5, 2.5):
         for dy in (-2.5, 2.5):
@@ -124,7 +124,7 @@ def mine():
 
 
 def refinery():
-    s = start("Foothold_Refinery_M", 1)
+    s = start("Foothold_Refinery_M", "M")
     for i, y in enumerate((-7.5, 0.0, 7.5)):
         s.add_part("tank%d" % i, WHITE, lambda bm, y=y: cylinder(bm, (-10, y, T + 5), 3, 10, segments=24), smooth=True)
         s.add_part("tanktop%d" % i, WHITE, lambda bm, y=y: dome(bm, (-10, y, T + 10), 3), smooth=True)
@@ -138,7 +138,7 @@ def refinery():
 
 
 def workshop():
-    s = start("Foothold_Workshop_L", 2)
+    s = start("Foothold_Workshop_L", "L")
     s.add_part("hangar", LIGHT, lambda bm: vault(bm, (0, -8, T), 13, 40, axis='Y', segments=24), smooth=True)
     s.add_part("door", (0.95, 0.75, 0.10), lambda bm: box(bm, (0, 12.1, T + 6), (14, 0.4, 12)), collider=False)
     s.add_part("door_frame", GREY, lambda bm: box(bm, (0, 12.0, T + 12.6), (16, 0.6, 1.2)), collider=False)
@@ -152,7 +152,7 @@ def workshop():
 
 
 def warehouse():
-    s = start("Foothold_Warehouse_M", 1)
+    s = start("Foothold_Warehouse_M", "M")
     s.add_part("hall", (0.45, 0.55, 0.70), lambda bm: box(bm, (0, -4, T + 4), (28, 14, 8)))
     s.add_part("roof", GREY, lambda bm: box(bm, (0, -4, T + 8.2), (28.6, 14.6, 0.4)))
     for i, x in enumerate((-9, 0, 9)):
@@ -166,7 +166,7 @@ def warehouse():
 
 def hangar():
     # a vaulted hall open to the front (+y): vessels roll in; the KK hangar facility stores them
-    s = start("Foothold_Hangar_M", 1)
+    s = start("Foothold_Hangar_M", "M")
     s.add_part("hall", LIGHT, lambda bm: vault(bm, (0, -2, T), 10, 22, axis='Y', segments=24), smooth=True)
     s.add_part("door", (0.95, 0.75, 0.10), lambda bm: box(bm, (0, 9.1, T + 4.5), (12, 0.4, 9)), collider=False)
     s.add_part("door_frame", GREY, lambda bm: box(bm, (0, 9.0, T + 9.6), (14, 0.6, 1.0)), collider=False)
@@ -175,7 +175,7 @@ def hangar():
 
 
 def fueldepot():
-    s = start("Foothold_FuelDepot_M", 1)
+    s = start("Foothold_FuelDepot_M", "M")
     # four upright tanks (liquid fuel, oxidizer) and two lying ones (monopropellant), a pump house and pipes
     for i, (x, y) in enumerate(((-8, -7), (-8, 7), (1, -7), (1, 7))):
         s.add_part("tank%d" % i, WHITE, lambda bm, x=x, y=y: cylinder(bm, (x, y, T + 6), 3.6, 12, segments=24), smooth=True)
@@ -204,7 +204,7 @@ for key, make, title, description in BUILDINGS:
     if only and key not in only:
         continue
     s = make()
-    s.finish(title="Foothold %s (placeholder)" % title, description=description + " On a hex platform with a sloped skirt and a buried foundation for uneven ground.")
+    s.finish(title="Foothold %s (placeholder)" % title, description=description + " On a six-sided platform with a sloped skirt.")
     if args.render:
         d = s.half
         s.render([("building_%s" % key.lower(), (d * 1.25, -d * 1.15, d * 0.8), (0, 0, 3))])
