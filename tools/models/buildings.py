@@ -392,13 +392,14 @@ def refinery():
     for side in (-0.7, 0.7):
         s.add_part("rail%+.1f" % side, STEEL, lambda bm, side=side: box(bm, (-17.0 + side, -2.0, T + 15.6), (0.08, 22.0, 0.08)), collider=False, mat="Metal")
     s.add_part("ladder_cage", STEEL, lambda bm: box(bm, (-12.6, -12.0, T + 7.3), (0.8, 0.8, 14.6)), collider=False, mat="Grating")
-    # the pipe rack from the tanks to the hall: portal frames and three pipes
-    for k, x in enumerate((-11.0, -7.0, -3.0)):
-        for y in (-3.5, 0.5):
+    # the pipe rack from the tanks to the hall, on the north side (the belt comes in from the south): portal frames
+    # and three pipes from the last tank into the hall's west wall
+    for k, x in enumerate((-12.0, -8.5)):
+        for y in (5.6, 9.4):
             s.add_part("rackpost%d%+d" % (k, int(y)), RUST, lambda bm, x=x, y=y: beam(bm, (x, y, T), (x, y, T + 5.0), 0.35), collider=False, mat="Metal")
-        s.add_part("rackbeam%d" % k, RUST, lambda bm, x=x: beam(bm, (x, -3.5, T + 5.0), (x, 0.5, T + 5.0), 0.35), collider=False, mat="Metal")
-    for k, y in enumerate((-2.6, -1.5, -0.4)):
-        s.add_part("pipe%d" % k, (STEEL, WHITE, (0.85, 0.75, 0.25))[k], lambda bm, y=y: cylinder(bm, (-8.0, y, T + 5.5), 0.35, 11.0, segments=12, axis='X'), collider=False, smooth=True, mat="Metal")
+        s.add_part("rackbeam%d" % k, RUST, lambda bm, x=x: beam(bm, (x, 5.6, T + 5.0), (x, 9.4, T + 5.0), 0.35), collider=False, mat="Metal")
+    for k, y in enumerate((6.4, 7.5, 8.6)):
+        s.add_part("pipe%d" % k, (STEEL, WHITE, (0.85, 0.75, 0.25))[k], lambda bm, y=y: cylinder(bm, (-9.5, y, T + 5.5), 0.35, 8.0, segments=12, axis='X'), collider=False, smooth=True, mat="Metal")
     # the ore bunker: open concrete walls with ore in it, filled by trucks from a ramp at its east end
     bx, by, bl, bw, bh = 5.0, -19.0, 14.0, 9.0, 3.5
     for k, (dx, dy, w, d) in enumerate(((bl / 2, 0, 0.6, bw), (-bl / 2, 0, 0.6, bw), (0, bw / 2, bl, 0.6), (0, -bw / 2, bl, 0.6))):
