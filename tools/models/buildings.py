@@ -424,59 +424,154 @@ def refinery():
     return s
 
 
+def roller_door(s, name, center, width, height, open_=0.4, rot=0.0, glow=None):
+    """a roller door on a wall facing +y (before rot): the opening dark (or glowing) below the raised door, hazard frame"""
+    cx, cy = center
+    c, s_ = math.cos(math.radians(rot)), math.sin(math.radians(rot))
+
+    def at(x, y):
+        return (cx + x * c - y * s_, cy + x * s_ + y * c)
+    shut = height * (1.0 - open_)
+    o = at(0, 0.06)
+    s.add_part(name + "_opening", glow or DARK, lambda bm: box(bm, (o[0], o[1], T + 0.5 + (height - shut) / 2), (width, 0.06, height - shut), rot_z=rot),
+               shader="KSP/Unlit" if glow else "KSP/Diffuse", collider=False)
+    d = at(0, 0.14)
+    s.add_part(name, (0.38, 0.39, 0.41), lambda bm: box(bm, (d[0], d[1], T + 0.5 + height - shut / 2), (width, 0.15, shut), rot_z=rot), collider=False, mat="Corrugated")
+    for side in (-1, 1):
+        j = at(side * (width / 2 + 0.35), 0.2)
+        s.add_part(name + "_jamb%+d" % side, (1, 1, 1), lambda bm, j=j: box(bm, (j[0], j[1], T + 0.5 + height / 2), (0.7, 0.4, height), rot_z=rot), collider=False, mat="Hazard")
+    l = at(0, 0.2)
+    s.add_part(name + "_lintel", (1, 1, 1), lambda bm: box(bm, (l[0], l[1], T + 0.5 + height + 0.35), (width + 1.4, 0.4, 0.7), rot_z=rot), collider=False, mat="Hazard")
+
+
+def crate_stack(s, name, x, y, colors, rot=0.0):
+    """shipping crates, two high"""
+    for k, col in enumerate(colors):
+        dx, dz = (k % 2) * 0.0, (k // 2)
+        off = (k % 2) * 2.6
+        s.add_part("%s%d" % (name, k), col, lambda bm, k=k, off=off: box(bm, (x, y + off, T + 1.25 + 2.5 * (k // 2)), (6.0, 2.4, 2.5), rot_z=rot), mat="Corrugated")
+
+
 def workshop():
+    """vessel parts and material kits: a big assembly hall with its door to the front (+y), the office wing beside it,
+    a gantry crane over the parts yard in front, crates waiting"""
     s = start("Foothold_Workshop_L", "L")
-    s.add_part("hangar", LIGHT, lambda bm: vault(bm, (0, -8, T), 13, 40, axis='Y', segments=24), smooth=True)
-    s.add_part("door", (0.95, 0.75, 0.10), lambda bm: box(bm, (0, 12.1, T + 6), (14, 0.4, 12)), collider=False)
-    s.add_part("door_frame", GREY, lambda bm: box(bm, (0, 12.0, T + 12.6), (16, 0.6, 1.2)), collider=False)
-    s.add_part("offices", GREY, lambda bm: box(bm, (19, -6, T + 3), (9, 18, 6)))
-    s.add_part("windows", LIGHTS, lambda bm: box(bm, (14.45, -6, T + 4), (0.1, 15, 0.8)), shader="KSP/Unlit", collider=False)
-    for x in (-11, 11):
-        s.add_part("post%+d" % x, (0.95, 0.75, 0.10), lambda bm, x=x: box(bm, (x, 28, T + 8), (1, 1, 16)))
-    s.add_part("beam", (0.95, 0.75, 0.10), lambda bm: box(bm, (0, 28, T + 16.5), (24, 1.4, 1.4)))
-    s.add_part("hoist", GREY, lambda bm: box(bm, (3, 28, T + 15.3), (2, 2, 1)), collider=False)
+    hx, hy, hl, hw, hh = -4.0, -8.0, 36.0, 28.0, 14.0
+    shed(s, "hall", (hx, hy), (hl, hw, hh), rot=90, wall=SHEET, roof_rise=4.0)
+    s.add_part("skylights", WHITE, lambda bm: box(bm, (hx, hy, T + 0.5 + hh - 1.6), (hw + 0.1, hl - 4.0, 1.2)), collider=False, mat="Windows")
+    roller_door(s, "door", (hx, hy + hl / 2), 16.0, 12.0, open_=0.45, glow=(1.0, 0.85, 0.6))
+    for k, x in enumerate((-8.0, 0.0, 8.0)):
+        s.add_part("vent%d" % k, ROOF, lambda bm, x=x: box(bm, (hx, hy + x, T + hh + 4.2), (2.2, 3.0, 1.2)), collider=False, mat="Metal")
+    # the office wing on the east side: two floors of windows
+    ox, oy = hx + hw / 2 + 5.0, hy - 4.0
+    s.add_part("offices", WHITE, lambda bm: box(bm, (ox, oy, T + 3.5), (10.0, 20.0, 7.0)), mat="Panels")
+    for z in (2.0, 5.3):
+        s.add_part("office_windows%d" % int(z), WHITE, lambda bm, z=z: box(bm, (ox, oy, T + z), (10.2, 20.2, 1.4)), collider=False, mat="Windows")
+    s.add_part("office_roof", ROOF, lambda bm: box(bm, (ox, oy, T + 7.15), (10.4, 20.4, 0.3)), collider=False, mat="Metal")
+    # the gantry crane over the parts yard: two runways on columns, a bridge with its trolley and hook
+    gy0, gy1, gx = hy + hl / 2 + 4.0, hy + hl / 2 + 24.0, 11.0
+    for x in (hx - gx, hx + gx):
+        for y in (gy0, gy1):
+            s.add_part("column%+d%+d" % (x, y), (0.95, 0.72, 0.12), lambda bm, x=x, y=y: beam(bm, (x, y, T), (x, y, T + 13.0), 0.8), mat="Metal")
+        s.add_part("runway%+d" % x, (0.95, 0.72, 0.12), lambda bm, x=x: beam(bm, (x, gy0 - 0.5, T + 13.4), (x, gy1 + 0.5, T + 13.4), 0.9, 0.9), collider=False, mat="Metal")
+    by_ = (gy0 + gy1) / 2 + 3.0
+    s.add_part("bridge", (0.95, 0.72, 0.12), lambda bm: beam(bm, (hx - gx - 0.6, by_, T + 14.4), (hx + gx + 0.6, by_, T + 14.4), 1.2, 1.4), collider=False, mat="Metal")
+    s.add_part("trolley", (0.35, 0.36, 0.38), lambda bm: box(bm, (hx + 3.0, by_, T + 13.4), (2.2, 2.4, 1.2)), collider=False, mat="Metal")
+    s.add_part("cable", DARK, lambda bm: beam(bm, (hx + 3.0, by_, T + 12.8), (hx + 3.0, by_, T + 6.0), 0.06), collider=False)
+    s.add_part("hook", (0.95, 0.72, 0.12), lambda bm: box(bm, (hx + 3.0, by_, T + 5.7), (0.8, 0.4, 0.6)), collider=False, mat="Metal")
+    s.add_part("yard", (1, 1, 1), lambda bm: box(bm, (hx, (gy0 + gy1) / 2, T + 0.03), (2 * gx + 1.0, gy1 - gy0 + 1.0, 0.06)), collider=False, mat="Hazard")
+    s.add_part("yard_inner", (0.6, 0.6, 0.62), lambda bm: box(bm, (hx, (gy0 + gy1) / 2, T + 0.05), (2 * gx - 0.6, gy1 - gy0 - 0.6, 0.06)), collider=False, mat="Concrete")
+    crate_stack(s, "crates", hx - 6.0, gy0 + 3.0, [(0.75, 0.30, 0.15), (0.25, 0.40, 0.65), (0.75, 0.30, 0.15)])
+    crate_stack(s, "kits", hx + 6.0, gy1 - 7.0, [(0.30, 0.50, 0.30), (0.30, 0.50, 0.30), (0.85, 0.70, 0.20), (0.25, 0.40, 0.65)])
+    floodlight(s, "mast1", (hx + gx + 3.0, gy1))
+    floodlight(s, "mast2", (hx - gx - 3.0, gy0))
     return s
 
 
 def warehouse():
+    """storage: a long sheet-metal hall with three roller doors over a loading dock, containers stacked outside"""
     s = start("Foothold_Warehouse_M", "M")
-    s.add_part("hall", (0.45, 0.55, 0.70), lambda bm: box(bm, (0, -4, T + 4), (28, 14, 8)))
-    s.add_part("roof", GREY, lambda bm: box(bm, (0, -4, T + 8.2), (28.6, 14.6, 0.4)))
-    for i, x in enumerate((-9, 0, 9)):
-        s.add_part("door%d" % i, DARK, lambda bm, x=x: box(bm, (x, 3.1, T + 2.5), (5, 0.3, 5)), collider=False)
-    containers = [((0.2, 0.35, 0.7), (-8, 11, 1.3)), ((0.75, 0.2, 0.15), (-1.5, 11, 1.3)), ((0.3, 0.55, 0.3), (5, 11, 1.3)),
-                  ((0.75, 0.2, 0.15), (-4.75, 11, 3.9)), ((0.2, 0.35, 0.7), (1.75, 11, 3.9))]
-    for i, (color, (x, y, z)) in enumerate(containers):
-        s.add_part("container%d" % i, color, lambda bm, x=x, y=y, z=z: box(bm, (x, y, T + z), (6.1, 2.5, 2.6)))
+    hx, hy, hl, hw, hh = 0.0, -6.0, 32.0, 16.0, 9.0
+    shed(s, "hall", (hx, hy), (hl, hw, hh), wall=SHEET_BLUE, roof_rise=2.5)
+    s.add_part("windows", WHITE, lambda bm: box(bm, (hx, hy, T + 0.5 + hh - 1.3), (hl + 0.1, hw + 0.1, 0.9)), collider=False, mat="Windows")
+    # the loading dock along the front: a concrete step at truck-bed height, its edge striped
+    dy = hy + hw / 2 + 2.0
+    s.add_part("dock", (0.85, 0.85, 0.82), lambda bm: box(bm, (hx, dy, T + 0.6), (hl - 2.0, 4.0, 1.2)), mat="Concrete")
+    s.add_part("dock_edge", (1, 1, 1), lambda bm: box(bm, (hx, dy + 2.0, T + 0.6), (hl - 2.0, 0.12, 1.2)), collider=False, mat="Hazard")
+    s.add_part("dock_roof", ROOF, lambda bm: box(bm, (hx, dy + 0.5, T + 6.2), (hl - 1.0, 5.4, 0.3)), collider=False, mat="Metal")
+    for k, x in enumerate((-10.0, 0.0, 10.0)):
+        roller_door(s, "door%d" % k, (hx + x, hy + hw / 2), 6.0, 5.5, open_=(0.2, 0.7, 0.0)[k])
+    # containers in the yard
+    crate_stack(s, "containers", -12.0, 14.0, [(0.20, 0.35, 0.70), (0.75, 0.20, 0.15), (0.30, 0.55, 0.30), (0.75, 0.20, 0.15)])
+    crate_stack(s, "boxes", 0.0, 16.0, [(0.85, 0.70, 0.20), (0.20, 0.35, 0.70)])
+    crate_stack(s, "more", 12.0, 14.0, [(0.30, 0.55, 0.30), (0.75, 0.40, 0.15), (0.20, 0.35, 0.70)])
+    floodlight(s, "mast1", (-18.0, 8.0))
+    floodlight(s, "mast2", (18.0, 8.0))
     return s
 
 
 def hangar():
-    # a vaulted hall open to the front (+y): vessels roll in; the KK hangar facility stores them
+    """a vaulted hall open to the front (+y): vessels roll in, the KK hangar stores them; a side annex, an apron"""
     s = start("Foothold_Hangar_M", "M")
-    s.add_part("hall", LIGHT, lambda bm: vault(bm, (0, -2, T), 10, 22, axis='Y', segments=24), smooth=True)
-    s.add_part("door", (0.95, 0.75, 0.10), lambda bm: box(bm, (0, 9.1, T + 4.5), (12, 0.4, 9)), collider=False)
-    s.add_part("door_frame", GREY, lambda bm: box(bm, (0, 9.0, T + 9.6), (14, 0.6, 1.0)), collider=False)
-    s.add_part("apron_light", LIGHTS, lambda bm: box(bm, (0, 9.3, T + 10.4), (6, 0.2, 0.3)), shader="KSP/Unlit", collider=False)
+    hx, hy, r, l = -2.0, -4.0, 12.0, 30.0
+    s.add_part("plinth", (0.85, 0.85, 0.82), lambda bm: box(bm, (hx, hy, T + 0.2), (2 * r + 1.0, l + 1.0, 0.4)), mat="Concrete")
+    s.add_part("hall", SHEET, lambda bm: vault(bm, (hx, hy, T + 0.4), r, l, axis='Y', segments=28), smooth=True, mat="Corrugated")
+    for k, y in enumerate((-12.0, -4.0, 4.0, 12.0)):
+        s.add_part("rib%d" % k, ROOF, lambda bm, y=y: cylinder(bm, (hx, hy + y, T + 0.4), r + 0.15, 0.6, segments=28, axis='Y', caps=False), collider=False, smooth=True, mat="Metal")
+    # the front: a big door, raised, under a striped arch of a frame
+    front = hy + l / 2
+    roller_door(s, "door", (hx, front), 16.0, 9.0, open_=0.75)
+    s.add_part("front_ring", (1, 1, 1), lambda bm: cylinder(bm, (hx, front + 0.2, T + 0.4), r + 0.2, 0.5, segments=28, axis='Y', caps=False), collider=False, smooth=True, mat="Hazard")
+    # the annex at the side (workshop and control room) and the apron in front
+    s.add_part("annex", WHITE, lambda bm: box(bm, (hx + r + 4.5, hy - 4.0, T + 2.0), (7.0, 14.0, 4.0)), mat="Panels")
+    s.add_part("annex_windows", WHITE, lambda bm: box(bm, (hx + r + 4.5, hy - 4.0, T + 2.4), (7.2, 14.2, 1.2)), collider=False, mat="Windows")
+    s.add_part("annex_roof", ROOF, lambda bm: box(bm, (hx + r + 4.5, hy - 4.0, T + 4.15), (7.4, 14.4, 0.3)), collider=False, mat="Metal")
+    s.add_part("apron", (1, 1, 1), lambda bm: box(bm, (hx, front + 8.0, T + 0.03), (18.0, 14.0, 0.06)), collider=False, mat="Hazard")
+    s.add_part("apron_inner", (0.6, 0.6, 0.62), lambda bm: box(bm, (hx, front + 8.0, T + 0.05), (16.6, 12.6, 0.06)), collider=False, mat="Concrete")
+    s.add_part("beacon", RED, lambda bm: box(bm, (hx, hy, T + 0.4 + r + 0.4), (0.5, 0.5, 0.5)), shader="KSP/Unlit", collider=False)
+    floodlight(s, "mast1", (hx - 12.0, front + 6.0))
+    floodlight(s, "mast2", (hx + 12.0, front + 6.0))
     return s
 
 
 def fueldepot():
+    """fuel and oxidizer in four upright tanks, monopropellant in two lying ones, all inside a concrete bund; the pump
+    house, the manifold and a filling station at the front"""
     s = start("Foothold_FuelDepot_M", "M")
-    # four upright tanks (liquid fuel, oxidizer) and two lying ones (monopropellant), a pump house and pipes
-    for i, (x, y) in enumerate(((-8, -7), (-8, 7), (1, -7), (1, 7))):
-        s.add_part("tank%d" % i, WHITE, lambda bm, x=x, y=y: cylinder(bm, (x, y, T + 6), 3.6, 12, segments=24), smooth=True)
-        s.add_part("tanktop%d" % i, WHITE, lambda bm, x=x, y=y: dome(bm, (x, y, T + 12), 3.6), smooth=True)
-        s.add_part("band%d" % i, (0.85, 0.2, 0.15) if i % 2 else (0.2, 0.35, 0.75), lambda bm, x=x, y=y: cylinder(bm, (x, y, T + 9), 3.65, 1.2, segments=24), collider=False, smooth=True)
-    for i, y in enumerate((-4, 4)):
-        s.add_part("mono%d" % i, (0.95, 0.75, 0.10), lambda bm, y=y: cylinder(bm, (11, y, T + 2.4), 1.8, 8, segments=20, axis='X'), smooth=True)
-    s.add_part("pumps", GREY, lambda bm: box(bm, (-3.5, 0, T + 2), (5, 4, 4)))
-    s.add_part("pipe", GREY, lambda bm: cylinder(bm, (-3.5, 0, T + 0.6), 0.4, 18, segments=10, axis='Y'), collider=False, smooth=True)
+    # the bund: a low concrete wall around the tanks (a leak stays inside)
+    bx, by, bl, bw = -6.0, -2.0, 26.0, 28.0
+    for k, (dx, dy, w, d) in enumerate(((bl / 2, 0, 0.5, bw), (-bl / 2, 0, 0.5, bw), (0, bw / 2, bl, 0.5), (0, -bw / 2, bl, 0.5))):
+        s.add_part("bund%d" % k, (0.85, 0.85, 0.82), lambda bm, dx=dx, dy=dy, w=w, d=d: box(bm, (bx + dx, by + dy, T + 0.6), (w, d, 1.2)), mat="Concrete")
+    bands = [(0.20, 0.35, 0.75), (0.80, 0.20, 0.15), (0.20, 0.35, 0.75), (0.80, 0.20, 0.15)]
+    for i, (x, y) in enumerate(((-12.0, -8.0), (-12.0, 4.0), (0.0, -8.0), (0.0, 4.0))):
+        s.add_part("tank%d" % i, WHITE, lambda bm, x=x, y=y: cylinder(bm, (x, y, T + 6.5), 4.2, 13.0, segments=28), smooth=True, mat="Metal")
+        s.add_part("tank%d_roof" % i, WHITE, lambda bm, x=x, y=y: cylinder(bm, (x, y, T + 13.6), 4.25, 1.2, segments=28, radius2=1.0), smooth=True, mat="Metal")
+        s.add_part("tank%d_band" % i, bands[i], lambda bm, x=x, y=y: cylinder(bm, (x, y, T + 10.0), 4.25, 1.4, segments=28, caps=False), collider=False, smooth=True, mat="Panels")
+        s.add_part("tank%d_foot" % i, (1, 1, 1), lambda bm, x=x, y=y: cylinder(bm, (x, y, T + 0.5), 4.25, 1.0, segments=28, caps=False), collider=False, smooth=True, mat="Hazard")
+    s.add_part("ladder", STEEL, lambda bm: box(bm, (-7.6, -8.0, T + 7.0), (0.8, 0.8, 14.0)), collider=False, mat="Grating")
+    # monopropellant: two lying tanks on saddles beside the bund
+    for i, y in enumerate((-9.0, -2.0)):
+        s.add_part("mono%d" % i, (0.95, 0.75, 0.12), lambda bm, y=y: cylinder(bm, (17.0, y, T + 2.8), 2.2, 10.0, segments=20, axis='X'), smooth=True, mat="Metal")
+        for x in (13.5, 20.5):
+            s.add_part("saddle%d%+d" % (i, int(x)), (0.85, 0.85, 0.82), lambda bm, y=y, x=x: box(bm, (x, y, T + 0.6), (1.0, 3.6, 1.2)), mat="Concrete")
+    # the pump house and the manifold out to the filling station at the front (+y)
+    shed(s, "pumps", (14.0, 8.0), (8.0, 6.0, 4.0), wall=SHEET_BLUE, roof_rise=1.0)
+    s.add_part("manifold", STEEL, lambda bm: cylinder(bm, (bx + bl / 2 + 2.0, by, T + 1.2), 0.4, 20.0, segments=12, axis='Y'), collider=False, smooth=True, mat="Metal")
+    s.add_part("feedline", STEEL, lambda bm: cylinder(bm, (4.0, 8.0, T + 1.2), 0.35, 16.0, segments=12, axis='X'), collider=False, smooth=True, mat="Metal")
+    s.add_part("station_roof", ROOF, lambda bm: box(bm, (8.0, 22.0, T + 6.2), (12.0, 8.0, 0.4)), collider=False, mat="Metal")
+    for x in (3.0, 13.0):
+        s.add_part("station_post%+d" % int(x), STEEL, lambda bm, x=x: beam(bm, (x, 22.0, T), (x, 22.0, T + 6.0), 0.4), mat="Metal")
+    for k, x in enumerate((6.0, 10.0)):
+        s.add_part("dispenser%d" % k, (0.80, 0.20, 0.15) if k else (0.20, 0.35, 0.75), lambda bm, x=x: box(bm, (x, 22.0, T + 1.0), (1.2, 0.8, 2.0)), mat="Panels")
+    s.add_part("station_apron", (1, 1, 1), lambda bm: box(bm, (8.0, 22.0, T + 0.03), (14.0, 10.0, 0.06)), collider=False, mat="Hazard")
+    s.add_part("station_inner", (0.6, 0.6, 0.62), lambda bm: box(bm, (8.0, 22.0, T + 0.05), (12.6, 8.6, 0.06)), collider=False, mat="Concrete")
+    s.add_part("station_pipe", STEEL, lambda bm: cylinder(bm, (8.0, 15.0, T + 1.2), 0.35, 14.0, segments=12, axis='Y'), collider=False, smooth=True, mat="Metal")
+    floodlight(s, "mast1", (-20.0, 14.0))
     return s
 
 
 # the buildings with their real model (the others are still placeholders)
-REAL = {"Core", "Habitat", "Greenhouse", "Mine", "Refinery"}
+REAL = {"Core", "Habitat", "Greenhouse", "Mine", "Refinery", "Workshop", "Warehouse", "Hangar", "FuelDepot"}
 
 BUILDINGS = [
     ("Core", core, "Colony Core", "The colony's heart: a glass dome over a plaza with the command tower and offices, with an airlock at every spot a tunnel can dock."),
@@ -484,10 +579,10 @@ BUILDINGS = [
     ("Greenhouse", greenhouse, "Greenhouse", "Food for the colony: a glass dome over planting beds under grow lights, with a water tank, and an airlock at every spot a tunnel can dock."),
     ("Mine", mine, "Mine", "Ore from below: a steel headframe over the shaft with its winder house, an open belt up to the open ore bunker over the truck bay, the spoil heap and a site office."),
     ("Refinery", refinery, "Refinery", "Ore into metal and fuel: the smelting hall with its glowing furnace door and stack, a tank farm with a catwalk, a pipe rack, and an ore bunker filled from a truck ramp with a belt up into the hall."),
-    ("Workshop", workshop, "Construction Workshop", "A placeholder construction workshop: a large hangar, offices and a gantry crane."),
-    ("Warehouse", warehouse, "Warehouse", "A placeholder warehouse: a long hall with roller doors and stacked containers."),
-    ("Hangar", hangar, "Hangar", "A placeholder hangar: a vaulted hall with a large door; a KK hangar that stores vessels."),
-    ("FuelDepot", fueldepot, "Fuel Depot", "A placeholder fuel depot: four upright tanks, two monopropellant tanks and a pump house."),
+    ("Workshop", workshop, "Construction Workshop", "Vessel parts and material kits: a big assembly hall with its door to the front, an office wing, and a gantry crane over the parts yard."),
+    ("Warehouse", warehouse, "Warehouse", "Storage: a long sheet-metal hall with three roller doors over a loading dock, containers stacked outside."),
+    ("Hangar", hangar, "Hangar", "A vaulted hall open to the front with an apron, a side annex; a KK hangar that stores vessels."),
+    ("FuelDepot", fueldepot, "Fuel Depot", "Fuel and oxidizer in four tanks inside a concrete bund, monopropellant in two lying tanks, a pump house and a filling station."),
 ]
 
 for key, make, title, description in BUILDINGS:
@@ -501,4 +596,6 @@ for key, make, title, description in BUILDINGS:
         shots = [("building_%s" % key.lower(), (d * 1.25, -d * 1.15, d * 0.8), (0, 0, 3))]
         if real:
             shots.append(("building_%s_close" % key.lower(), (d * 0.75, -d * 0.55, d * 0.22), (0, 0, 5)))
+            # the front (+y): doors, docks and yards face it
+            shots.append(("building_%s_front" % key.lower(), (d * 0.7, d * 1.35, d * 0.6), (0, 0, 3)))
         s.render(shots)
