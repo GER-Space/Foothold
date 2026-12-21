@@ -73,7 +73,7 @@ namespace Foothold
                     underConstruction.Add(building.uuid);
                     BuildingDefinition definition = building.Definition;
                     float progress = definition == null || definition.buildHours <= 0d ? 0f : (float)(building.workDone / definition.buildHours);
-                    Show(building.uuid, instance, Mathf.Clamp01(progress));
+                    Show(building.uuid, instance, Mathf.Clamp01(progress), Outline(definition, instance));
                 }
             }
             foreach (string uuid in sites.Keys.ToList())
@@ -91,7 +91,31 @@ namespace Foothold
             return t.name == "ground" || t.name == "collider";
         }
 
-        private void Show(string uuid, StaticInstance instance, float progress)
+        /// <summary>
+        /// The base's six corners in the static's frame (x, z), a meter inside its edges: the scaffold stands on the
+        /// building's own cells and leaves the neighbors' alone. Null without a definition.
+        /// </summary>
+        private static List<Vector2> Outline(BuildingDefinition definition, StaticInstance instance)
+        {
+            if (definition == null)
+            {
+                return null;
+            }
+            // a flat-top hexagon: corners at 0°, 60°, ... in the group's plane, circumradius side × cell edge; turning
+            // the static by its heading moves a direction at angle a (group) to a + heading in its own frame
+            float apothem = definition.side * FootholdSettings.cellEdge * Mathf.Sqrt(3f) / 2f - 1f;
+            float radius = apothem / Mathf.Cos(30f * Mathf.Deg2Rad);
+            float heading = Building.HeadingOf(instance);
+            List<Vector2> corners = new List<Vector2>();
+            for (int i = 0; i < 6; i++)
+            {
+                float a = (60f * i + heading) * Mathf.Deg2Rad;
+                corners.Add(new Vector2(Mathf.Cos(a) * radius, Mathf.Sin(a) * radius));
+            }
+            return corners;
+        }
+
+        private void Show(string uuid, StaticInstance instance, float progress, List<Vector2> outline)
         {
             if (!sites.TryGetValue(uuid, out Site site) || site.scaffold == null)
             {
@@ -144,23 +168,121 @@ namespace Foothold
             }
             if (site.scaffold != null)
             {
-                Destroy(site.scaffold);
+                DestroyScaffold(site.scaffold);
             }
             site.height = height;
-            site.scaffold = BuildScaffold(instance.gameObject.transform, site.bounds, height);
+            site.scaffold = outline != null
+                ? BuildScaffold(instance.gameObject.transform, outline, Mathf.Max(0f, site.bounds.min.y), height)
+                : BuildScaffold(instance.gameObject.transform, site.bounds, height);
         }
 
+        /// <summary>
+        /// The renderer's outline in the static's frame, from its mesh's own bounds. (renderer.bounds is a box along
+        /// the world axes: on a planet those are tilted against the static, and the box grew far beyond the building.)
+        /// </summary>
         private static Bounds LocalBounds(Transform root, Renderer renderer)
         {
-            Bounds world = renderer.bounds;
-            Bounds local = new Bounds(root.InverseTransformPoint(world.center), Vector3.zero);
-            Vector3 e = world.extents;
+            Bounds mesh;
+            Transform frame = renderer.transform;
+            MeshFilter filter = renderer.GetComponent<MeshFilter>();
+            if (filter != null && filter.sharedMesh != null)
+            {
+                mesh = filter.sharedMesh.bounds;
+            }
+            else if (renderer is SkinnedMeshRenderer skinned)
+            {
+                mesh = skinned.localBounds;
+            }
+            else
+            {
+                // no mesh bounds: the world box, the best there is
+                mesh = renderer.bounds;
+                frame = null;
+            }
+            Vector3 c = mesh.center, e = mesh.extents;
+            Bounds local = new Bounds();
             for (int i = 0; i < 8; i++)
             {
-                Vector3 corner = world.center + new Vector3((i & 1) == 0 ? -e.x : e.x, (i & 2) == 0 ? -e.y : e.y, (i & 4) == 0 ? -e.z : e.z);
-                local.Encapsulate(root.InverseTransformPoint(corner));
+                Vector3 corner = c + new Vector3((i & 1) == 0 ? -e.x : e.x, (i & 2) == 0 ? -e.y : e.y, (i & 4) == 0 ? -e.z : e.z);
+                Vector3 inRoot = root.InverseTransformPoint(frame != null ? frame.TransformPoint(corner) : corner);
+                if (i == 0)
+                {
+                    local = new Bounds(inRoot, Vector3.zero);
+                }
+                else
+                {
+                    local.Encapsulate(inRoot);
+                }
             }
             return local;
+        }
+
+        /// <summary>Poles along the base's six edges, planks and a railing on every level, a safety net on top</summary>
+        private GameObject BuildScaffold(Transform parent, List<Vector2> outline, float floor, float height)
+        {
+            GameObject scaffold = new GameObject("Foothold scaffold");
+            scaffold.transform.SetParent(parent, false);
+            for (int k = 0; k < outline.Count; k++)
+            {
+                Vector2 a = outline[k], b = outline[(k + 1) % outline.Count];
+                int n = Mathf.Max(1, Mathf.RoundToInt(Vector2.Distance(a, b) / 3f));
+                for (int i = 0; i < n; i++)
+                {
+                    Vector2 p = Vector2.Lerp(a, b, (float)i / n);
+                    Box(scaffold.transform, new Vector3(p.x, floor + height / 2f, p.y), new Vector3(pole, height, pole), poleMaterial);
+                }
+                for (float y = floor + lift; y <= floor + height + 0.01f; y += lift)
+                {
+                    Segment(scaffold.transform, a, b, y, 0.6f, 0.06f, plankMaterial);
+                    Segment(scaffold.transform, a, b, y + 1f, 0.06f, 0.06f, poleMaterial);
+                }
+            }
+            // the net: a flat hexagon over the top level
+            GameObject net = new GameObject("net");
+            net.transform.SetParent(scaffold.transform, false);
+            Vector3[] vertices = new Vector3[outline.Count + 1];
+            int[] triangles = new int[outline.Count * 6];
+            vertices[0] = new Vector3(0f, floor + height + 0.05f, 0f);
+            for (int k = 0; k < outline.Count; k++)
+            {
+                vertices[k + 1] = new Vector3(outline[k].x * 0.98f, floor + height + 0.05f, outline[k].y * 0.98f);
+                int next = (k + 1) % outline.Count + 1;
+                // both faces, it's seen from below and above
+                triangles[k * 6] = 0; triangles[k * 6 + 1] = next; triangles[k * 6 + 2] = k + 1;
+                triangles[k * 6 + 3] = 0; triangles[k * 6 + 4] = k + 1; triangles[k * 6 + 5] = next;
+            }
+            Mesh mesh = new Mesh { vertices = vertices, triangles = triangles };
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            net.AddComponent<MeshFilter>().sharedMesh = mesh;
+            net.AddComponent<MeshRenderer>().sharedMaterial = netMaterial;
+            return scaffold;
+        }
+
+        /// <summary>The scaffold and its net's mesh (a mesh made in code isn't destroyed with its object)</summary>
+        private static void DestroyScaffold(GameObject scaffold)
+        {
+            foreach (MeshFilter filter in scaffold.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (filter.name == "net" && filter.sharedMesh != null)
+                {
+                    Destroy(filter.sharedMesh);
+                }
+            }
+            Destroy(scaffold);
+        }
+
+        /// <summary>A plank or rail from a to b (x, z) at height y</summary>
+        private static void Segment(Transform parent, Vector2 a, Vector2 b, float y, float width, float thickness, Material material)
+        {
+            Vector3 from = new Vector3(a.x, y, a.y), to = new Vector3(b.x, y, b.y);
+            GameObject box = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            Destroy(box.GetComponent<Collider>());
+            box.transform.SetParent(parent, false);
+            box.transform.localPosition = (from + to) / 2f;
+            box.transform.localRotation = Quaternion.LookRotation(to - from, Vector3.up);
+            box.transform.localScale = new Vector3(width, thickness, Vector3.Distance(from, to));
+            box.GetComponent<Renderer>().sharedMaterial = material;
         }
 
         /// <summary>Poles at the corners and along the sides, planks on every level, a safety net on top</summary>
@@ -240,7 +362,7 @@ namespace Foothold
             }
             if (site.scaffold != null)
             {
-                Destroy(site.scaffold);
+                DestroyScaffold(site.scaffold);
             }
             sites.Remove(uuid);
         }
