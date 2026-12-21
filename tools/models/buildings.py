@@ -24,6 +24,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import foothold_static as fs  # noqa: E402
 from foothold_static import box, cylinder, dome, hex_prism, vault  # noqa: E402
+import domekit  # noqa: E402
 
 only = None
 if "--only" in sys.argv:
@@ -45,6 +46,11 @@ GLASS = (0.30, 0.50, 0.75)
 LIGHTS = (0.65, 0.9, 1.0)          # unlit window bands
 WARM = (1.0, 0.82, 0.5)
 RED = (0.9, 0.15, 0.1)
+LAWN = (0.30, 0.52, 0.22)
+
+# domes of the living buildings (domekit): on an M base (apothem 34.6 m, tunnel ports at 37.7 m)
+CORE_DOME_RADIUS = 26.0
+CORE_DOME_HEIGHT = 17.0
 
 
 def start(name, size):
@@ -63,17 +69,31 @@ def start(name, size):
 
 
 def core():
+    """the colony's heart: a glass dome (domekit) over a plaza with the command tower, offices and a lawn"""
     s = start("Foothold_Core_M", "M")
-    s.add_part("tier1", LIGHT, lambda bm: hex_prism(bm, (0, 0), 9, T, 6))
-    s.add_part("tier2", WHITE, lambda bm: hex_prism(bm, (0, 0), 6, T + 6, 4))
-    s.add_part("dome", GLASS, lambda bm: dome(bm, (0, 0, T + 10), 4.5), smooth=True)
-    s.add_part("band", LIGHTS, lambda bm: hex_prism(bm, (0, 0), 9.06, T + 3.6, 0.6), shader="KSP/Unlit", collider=False)
+    floor = domekit.add_dome(s, CORE_DOME_RADIUS, CORE_DOME_HEIGHT)
+    s.add_part("lawn", LAWN, lambda bm: domekit.disc(bm, CORE_DOME_RADIUS - 1.0, T + 0.05, inner=11.0), collider=False)
+    # command tower: two hex tiers, a glass top with lights and an antenna
+    s.add_part("tower1", LIGHT, lambda bm: hex_prism(bm, (0, 0), 7, T, 5))
+    s.add_part("tower2", WHITE, lambda bm: hex_prism(bm, (0, 0), 5, T + 5, 4))
+    s.add_part("tower_glass", GLASS, lambda bm: hex_prism(bm, (0, 0), 4.2, T + 9, 2.2), collider=False)
+    s.add_part("tower_roof", GREY, lambda bm: hex_prism(bm, (0, 0), 4.6, T + 11.2, 0.4))
+    s.add_part("tower_band", LIGHTS, lambda bm: hex_prism(bm, (0, 0), 7.05, T + 3.0, 0.5), shader="KSP/Unlit", collider=False)
+    s.add_part("mast", GREY, lambda bm: cylinder(bm, (0, 0, T + 13.5), 0.15, 4, segments=8), collider=False)
+    s.add_part("mast_light", RED, lambda bm: box(bm, (0, 0, T + 15.6), (0.4, 0.4, 0.4)), shader="KSP/Unlit", collider=False)
+    # three low office blocks between the airlocks, with lit windows
     for i in range(3):
         a = math.radians(120 * i + 90)
-        d = 9 * math.cos(math.radians(30))
-        s.add_part("door%d" % i, DARK, lambda bm, a=a: box(bm, (d * math.cos(a), d * math.sin(a), T + 1.5), (0.5, 3, 3), rot_z=math.degrees(a)), collider=False)
-    s.add_part("mast", GREY, lambda bm: cylinder(bm, (4.2, 0, T + 14), 0.2, 8, segments=8))
-    s.add_part("mast_light", RED, lambda bm: box(bm, (4.2, 0, T + 18.2), (0.5, 0.5, 0.5)), shader="KSP/Unlit", collider=False)
+        c = (15.5 * math.cos(a), 15.5 * math.sin(a))
+        s.add_part("office%d" % i, WHITE, lambda bm, c=c, a=a: box(bm, (c[0], c[1], T + 2.0), (9, 5, 4), rot_z=math.degrees(a) + 90))
+        s.add_part("office%d_windows" % i, WARM, lambda bm, c=c, a=a: box(bm, (c[0], c[1], T + 2.6), (9.1, 5.1, 0.6), rot_z=math.degrees(a) + 90),
+                   shader="KSP/Unlit", collider=False)
+    # lamp posts around the plaza
+    for i in range(6):
+        a = math.radians(60 * i + 30)
+        c = (10.5 * math.cos(a), 10.5 * math.sin(a))
+        s.add_part("lamp%d" % i, GREY, lambda bm, c=c: cylinder(bm, (c[0], c[1], T + 2), 0.08, 4, segments=6), collider=False)
+        s.add_part("lamp%d_light" % i, WARM, lambda bm, c=c: box(bm, (c[0], c[1], T + 4.1), (0.35, 0.35, 0.2)), shader="KSP/Unlit", collider=False)
     return s
 
 
@@ -188,8 +208,11 @@ def fueldepot():
     return s
 
 
+# the buildings with their real model (the others are still placeholders)
+REAL = {"Core"}
+
 BUILDINGS = [
-    ("Core", core, "Colony Core", "A placeholder colony core: a hex tower with a glass dome and an antenna."),
+    ("Core", core, "Colony Core", "The colony's heart: a glass dome over a plaza with the command tower and offices, with an airlock at every spot a tunnel can dock."),
     ("Habitat", habitat, "Habitat", "A placeholder habitat: a large dome and three small ones, joined by tubes."),
     ("Greenhouse", greenhouse, "Greenhouse", "A placeholder greenhouse: two vaulted halls and a pump house."),
     ("Mine", mine, "Mine", "A placeholder mine: headframe, conveyor, hopper and an ore heap."),
@@ -204,7 +227,11 @@ for key, make, title, description in BUILDINGS:
     if only and key not in only:
         continue
     s = make()
-    s.finish(title="Foothold %s (placeholder)" % title, description=description + " On a six-sided platform with a sloped skirt.")
+    real = key in REAL
+    s.finish(title="Foothold %s%s" % (title, "" if real else " (placeholder)"), description=description + " On a six-sided platform with a sloped skirt.")
     if args.render:
         d = s.half
-        s.render([("building_%s" % key.lower(), (d * 1.25, -d * 1.15, d * 0.8), (0, 0, 3))])
+        shots = [("building_%s" % key.lower(), (d * 1.25, -d * 1.15, d * 0.8), (0, 0, 3))]
+        if real:
+            shots.append(("building_%s_close" % key.lower(), (d * 0.75, -d * 0.55, d * 0.22), (0, 0, 5)))
+        s.render(shots)

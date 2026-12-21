@@ -403,6 +403,10 @@ class Static:
         mat.node_tree.links.new(teximg.outputs["Color"], mix.inputs["A"])
         mat.node_tree.links.new(mix.outputs["Result"], bsdf.inputs["Base Color"])
         bsdf.inputs["Roughness"].default_value = 0.9
+        if len(color) == 4 and color[3] < 1.0:
+            # glass: see-through in the previews too
+            bsdf.inputs["Alpha"].default_value = color[3]
+            bsdf.inputs["Roughness"].default_value = 0.1
         if shader == "KSP/Unlit":
             bsdf.inputs["Emission Color"].default_value = color
             bsdf.inputs["Emission Strength"].default_value = 3.0
