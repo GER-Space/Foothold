@@ -51,6 +51,7 @@ namespace Foothold
             {
                 colony = now;
                 transferVessel = null;
+                builtShape = now != null ? Shape(now) : null;
                 Rebuild();
                 return;
             }
@@ -62,7 +63,32 @@ namespace Foothold
                     nextColonyRefresh = Time.unscaledTime + 2f;
                     colony.Refresh();
                 }
+                // buildings placed, cancelled, removed or finished, kerbals in or out: the rows change
+                string shape = Shape(colony);
+                if (shape != builtShape)
+                {
+                    bool first = builtShape == null;
+                    builtShape = shape;
+                    if (!first)
+                    {
+                        Rebuild();
+                    }
+                }
             }
+        }
+
+        private string builtShape;
+
+        /// <summary>What the window's rows are made of (not their numbers)</summary>
+        private static string Shape(Colony colony)
+        {
+            System.Text.StringBuilder key = new System.Text.StringBuilder();
+            foreach (Building building in colony.buildings)
+            {
+                key.Append(building.uuid).Append(':').Append((int)building.state).Append(';');
+            }
+            key.Append('|').Append(colony.colonists.Count).Append('|').Append(colony.disassemblies.Count);
+            return key.ToString();
         }
 
         protected override void Build(RectTransform content)
