@@ -95,12 +95,13 @@ namespace Foothold
         /// <summary>Gives the static's ground and collider meshes the work's size, unless they have it already</summary>
         private void Fit(CelestialBody body, TerrainWork work, GameObject slab)
         {
+            // not spawned (no mesh yet): next time
             MeshFilter groundFilter = slab.GetComponentsInChildren<MeshFilter>(true).FirstOrDefault(f => f.name == "ground");
-            MeshCollider meshCollider = OwnCollider(slab, groundFilter.transform);
             if (groundFilter == null)
             {
                 return;
             }
+            MeshCollider meshCollider = OwnCollider(slab, groundFilter.transform);
             Vector3 local = body.transform.InverseTransformPoint(groundFilter.transform.position);
             string key = string.Join("|", work.latitude.ToString("R"), work.longitude.ToString("R"), work.altitude.ToString("R"),
                 work.heading.ToString("R"), work.length.ToString("R"), work.width.ToString("R"),

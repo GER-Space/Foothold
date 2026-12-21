@@ -124,14 +124,20 @@ namespace Foothold
             BuildingDatabase.Load();
             KerbalKonstructs.API.OnStaticPlaced += OnStaticPlaced;
             KerbalKonstructs.API.OnStaticRemoved += OnStaticRemoved;
-            GameEvents.OnVesselRollout.Add(ColonyLaunches.OnRollout);
+            // KSP's GameEvents need an instance method (a static one throws in EventData.Add)
+            GameEvents.OnVesselRollout.Add(OnRollout);
+        }
+
+        private void OnRollout(ShipConstruct ship)
+        {
+            ColonyLaunches.OnRollout(ship);
         }
 
         private void OnDestroy()
         {
             KerbalKonstructs.API.OnStaticPlaced -= OnStaticPlaced;
             KerbalKonstructs.API.OnStaticRemoved -= OnStaticRemoved;
-            GameEvents.OnVesselRollout.Remove(ColonyLaunches.OnRollout);
+            GameEvents.OnVesselRollout.Remove(OnRollout);
             if (Instance == this)
             {
                 Instance = null;
