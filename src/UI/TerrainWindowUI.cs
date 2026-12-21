@@ -35,7 +35,7 @@ namespace Foothold
         protected override void Build(RectTransform content)
         {
             Kit.Label(content, "Engineers on EVA with a pickaxe and a shovel, or construction machines, level the ground; a ground slab gives the exact level.", 12f, Kit.Colors.Muted);
-            RectTransform list = Kit.Scroll(content, 240f, 6f);
+            RectTransform list = Kit.Scroll(content, 300f, 6f, bindings, 40f);
             new ListView<TerrainWork>(list, bindings, Works, w => w.id + w.state, (row, work, rb) =>
             {
                 RectTransform r = Kit.PanelRow(row);

@@ -322,7 +322,8 @@ namespace Foothold
                 RectTransform row = Kit.Row(parent, 6f);
                 Kit.Label(row, label, 13f, width: 70f);
                 Kit.Button(row, "-", () => { down(); p.work.width = Math.Min(p.work.width, p.work.length); p.Changed(); }, width: 32f);
-                Kit.Label(row, bindings, value, 13f, width: 70f);
+                TMPro.TextMeshProUGUI shown = Kit.Label(row, bindings, value, 13f, width: 70f);
+                shown.alignment = TMPro.TextAlignmentOptions.Center;
                 Kit.Button(row, "+", () => { up(); p.work.width = Math.Min(p.work.width, p.work.length); p.Changed(); }, width: 32f);
             }
         }
