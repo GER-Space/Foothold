@@ -73,14 +73,14 @@ def core():
     """the colony's heart: a glass dome (domekit) over a plaza with the command tower, offices and a lawn"""
     s = start("Foothold_Core_M", "M")
     floor = domekit.add_dome(s, CORE_DOME_RADIUS, CORE_DOME_HEIGHT)
-    s.add_part("lawn", (1, 1, 1), lambda bm: domekit.disc(bm, CORE_DOME_RADIUS - 1.0, T + 0.05, inner=11.0), collider=False, mat="Lawn")
+    s.add_part("lawn", (1, 1, 1), lambda bm: domekit.disc(bm, CORE_DOME_RADIUS - 1.0, T + 0.1, inner=11.0), collider=False, mat="Lawn")
     # command tower: two hex tiers, a glass top with lights and an antenna
     s.add_part("tower1", LIGHT, lambda bm: hex_prism(bm, (0, 0), 7, T, 5), mat="Panels")
-    s.add_part("tower1_windows", WHITE, lambda bm: hex_prism(bm, (0, 0), 7.05, T + 1.2, 2.2), collider=False, mat="Windows")
+    s.add_part("tower1_windows", WHITE, lambda bm: hex_prism(bm, (0, 0), 7.12, T + 1.2, 2.2), collider=False, mat="Windows")
     s.add_part("tower2", WHITE, lambda bm: hex_prism(bm, (0, 0), 5, T + 5, 4), mat="Panels")
     s.add_part("tower_glass", GLASS, lambda bm: hex_prism(bm, (0, 0), 4.2, T + 9, 2.2), collider=False)
     s.add_part("tower_roof", GREY, lambda bm: hex_prism(bm, (0, 0), 4.6, T + 11.2, 0.4), mat="Metal")
-    s.add_part("tower_band", LIGHTS, lambda bm: hex_prism(bm, (0, 0), 7.05, T + 3.0, 0.5), shader="KSP/Unlit", collider=False)
+    s.add_part("tower_band", LIGHTS, lambda bm: hex_prism(bm, (0, 0), 7.2, T + 3.9, 0.4), shader="KSP/Unlit", collider=False)
     s.add_part("mast", GREY, lambda bm: cylinder(bm, (0, 0, T + 13.5), 0.15, 4, segments=8), collider=False)
     s.add_part("mast_light", RED, lambda bm: box(bm, (0, 0, T + 15.6), (0.4, 0.4, 0.4)), shader="KSP/Unlit", collider=False)
     # three low office blocks between the airlocks, with lit windows
@@ -88,7 +88,7 @@ def core():
         a = math.radians(120 * i + 90)
         c = (15.5 * math.cos(a), 15.5 * math.sin(a))
         s.add_part("office%d" % i, WHITE, lambda bm, c=c, a=a: box(bm, (c[0], c[1], T + 2.0), (9, 5, 4), rot_z=math.degrees(a) + 90), mat="Panels")
-        s.add_part("office%d_windows" % i, WHITE, lambda bm, c=c, a=a: box(bm, (c[0], c[1], T + 2.0), (9.05, 5.05, 2.0), rot_z=math.degrees(a) + 90),
+        s.add_part("office%d_windows" % i, WHITE, lambda bm, c=c, a=a: box(bm, (c[0], c[1], T + 2.0), (9.2, 5.2, 2.0), rot_z=math.degrees(a) + 90),
                    collider=False, mat="Windows")
     # lamp posts around the plaza
     for i in range(6):
@@ -105,7 +105,7 @@ def apartment(s, name, c, angle, size, floors):
     h = floors * 2.0 + 0.4
     rot = math.degrees(angle)
     s.add_part(name, WHITE, lambda bm: box(bm, (c[0], c[1], T + h / 2), (w, d, h), rot_z=rot), mat="Panels")
-    s.add_part(name + "_windows", WHITE, lambda bm: box(bm, (c[0], c[1], T + (h - 0.4) / 2), (w + 0.05, d + 0.05, h - 0.4), rot_z=rot),
+    s.add_part(name + "_windows", WHITE, lambda bm: box(bm, (c[0], c[1], T + (h - 0.4) / 2), (w + 0.2, d + 0.2, h - 0.4), rot_z=rot),
                collider=False, mat="Windows")
     s.add_part(name + "_roof", GREY, lambda bm: box(bm, (c[0], c[1], T + h + 0.15), (w + 0.3, d + 0.3, 0.3), rot_z=rot), collider=False, mat="Metal")
 
@@ -126,8 +126,8 @@ def habitat():
         c = (15.0 * math.cos(a), 15.0 * math.sin(a))
         apartment(s, "flats%d" % i, c, a + math.pi / 2, (8.0, 5.0), 3 if i % 2 else 2)
     # the park: lawn, paths and trees, lamp posts
-    s.add_part("park", (1, 1, 1), lambda bm: domekit.disc(bm, 9.0, T + 0.05), collider=False, mat="Lawn")
-    s.add_part("path", (0.85, 0.85, 0.82), lambda bm: domekit.disc(bm, 10.5, T + 0.04, inner=9.0), collider=False, mat="Concrete")
+    s.add_part("park", (1, 1, 1), lambda bm: domekit.disc(bm, 9.0, T + 0.12), collider=False, mat="Lawn")
+    s.add_part("path", (0.85, 0.85, 0.82), lambda bm: domekit.disc(bm, 10.5, T + 0.1, inner=9.0), collider=False, mat="Concrete")
     s.add_part("fountain", (0.9, 0.9, 0.88), lambda bm: cylinder(bm, (0, 0, T + 0.35), 2.2, 0.7, segments=24), mat="Concrete")
     s.add_part("water", (0.25, 0.45, 0.65), lambda bm: domekit.disc(bm, 1.9, T + 0.72, segments=24), collider=False, gloss=0.95)
     for i in range(5):
