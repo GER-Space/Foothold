@@ -30,7 +30,13 @@ namespace Foothold
 
         private static string Summary()
         {
-            return Colonies.Count() + " colonies · " + Outposts.Count() + " outposts · " + Colonies.Sum(c => c.colonists.Count) + " residents";
+            return Count(Colonies.Count(), "colony", "colonies") + " · " + Count(Outposts.Count(), "outpost", "outposts") + " · " +
+                Count(Colonies.Sum(c => c.colonists.Count), "resident", "residents");
+        }
+
+        private static string Count(int n, string one, string many)
+        {
+            return n + " " + (n == 1 ? one : many);
         }
 
         protected override void OnRefresh()
