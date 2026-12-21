@@ -81,7 +81,7 @@ namespace Foothold
             ((UnityEngine.UI.HorizontalLayoutGroup)body.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>()).childAlignment = TextAnchor.UpperLeft;
             RectTransform gridColumn = Kit.Column(body, 0f);
             Kit.Size(gridColumn, flexWidth: 1f);
-            RectTransform grid = Kit.Scroll(gridColumn, 420f, 8f);
+            RectTransform grid = Kit.Scroll(gridColumn, 480f, 8f);
             List<BuildingDefinition> shown = Shown(colony).ToList();
             if (selected == null || !shown.Contains(selected))
             {
@@ -93,9 +93,10 @@ namespace Foothold
                 foreach (BuildingDefinition d in shown.Skip(i).Take(3))
                 {
                     BuildingDefinition definition = d;
-                    RectTransform card = Kit.Column(row, 2f, 8, "Card");
+                    RectTransform card = Kit.Column(row, 2f, 6, "Card");
                     Kit.Background(card, Kit.Skin?.box?.normal?.background, d == selected ? Kit.Colors.Selected : Kit.Colors.Row);
-                    Kit.Size(card, width: 160f, height: 64f);
+                    Kit.Size(card, width: 160f, height: 150f);
+                    Kit.Picture(card, Preview(d, 128), 148f, 92f);
                     Kit.Label(card, d.title, 13f, d == selected ? Kit.Colors.Accent : Kit.Colors.Text, true);
                     Kit.Label(card, Size(d), 11f, Kit.Colors.Muted);
                     UnityEngine.UI.Button pick = card.gameObject.AddComponent<UnityEngine.UI.Button>();
@@ -115,6 +116,7 @@ namespace Foothold
             {
                 return;
             }
+            Kit.Picture(details, Preview(selected, 256), 240f, 160f);
             Kit.Label(details, selected.title, 15f, Kit.Colors.Accent, true);
             Kit.Label(details, Size(selected), 12f, Kit.Colors.Muted);
             Kit.Label(details, Describe(selected), 12f);
@@ -139,6 +141,20 @@ namespace Foothold
                 () => BuildingPlacement.Start(place, colony, FlightGlobals.ActiveVessel), bindings,
                 () => !BuildingPlacement.Active && BuildingPlacement.CannotPlace(place, colony, FlightGlobals.ActiveVessel) == null, height: 34f);
             Kit.Label(details, "Snaps to the hex grid and turns in 60° steps (KK's placement editor).", 11f, Kit.Colors.Muted);
+        }
+
+        /// <summary>KK's picture of the building's model (rendered once, kept by KK), or null</summary>
+        private static Texture Preview(BuildingDefinition d, int size)
+        {
+            try
+            {
+                return KerbalKonstructs.API.GetModelPreview(d.model, size);
+            }
+            catch (Exception e)
+            {
+                Log.UserWarning("No preview of " + d.model + ": " + e.Message);
+                return null;
+            }
         }
 
         private static string Size(BuildingDefinition d)

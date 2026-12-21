@@ -294,6 +294,28 @@ namespace Foothold.UIKit
             return content;
         }
 
+        /// <summary>
+        /// A picture (a texture, e.g. a model render), cropped to fill width × height from the middle; without a
+        /// texture an empty dark box
+        /// </summary>
+        public static RawImage Picture(Transform parent, Texture texture, float width, float height)
+        {
+            RectTransform rect = NewRect("Picture", parent);
+            RawImage image = rect.gameObject.AddComponent<RawImage>();
+            image.texture = texture;
+            image.color = texture != null ? Color.white : Colors.Track;
+            image.raycastTarget = false;
+            if (texture != null && texture.width > 0 && texture.height > 0)
+            {
+                float aspect = width / height, source = (float)texture.width / texture.height;
+                image.uvRect = aspect >= source
+                    ? new Rect(0f, (1f - source / aspect) / 2f, 1f, source / aspect)
+                    : new Rect((1f - aspect / source) / 2f, 0f, aspect / source, 1f);
+            }
+            Size(image, width: width, height: height);
+            return image;
+        }
+
         /// <summary>Removes all children of a container (a list being rebuilt)</summary>
         public static void Clear(Transform container)
         {
