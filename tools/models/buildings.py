@@ -278,14 +278,20 @@ def mine():
             s.add_part("ring%d_%d" % (k, i), RUST, lambda bm, i=i, j=j, k=k: beam(bm, at(i, levels[k]), at(j, levels[k]), 0.3), collider=False, mat="Metal")
             s.add_part("brace%d_%d" % (k, i), RUST, lambda bm, i=i, j=j, k=k: beam(bm, at(i, levels[k - 1]), at(j, levels[k]), 0.22), collider=False, mat="Metal")
     s.add_part("deck", STEEL, lambda bm: box(bm, (sx, sy, T + top + 0.15), (head * 2 + 2.0, head * 2 + 2.0, 0.3)), mat="Grating")
-    for k, y in enumerate((-1.0, 1.0)):
-        s.add_part("sheave%d" % k, STEEL, lambda bm, y=y: cylinder(bm, (sx, sy + y, T + top + 2.4), 2.0, 0.3, segments=24, axis='Y'), collider=False, smooth=True, mat="Metal")
-        s.add_part("sheave%d_hub" % k, DARK, lambda bm, y=y: cylinder(bm, (sx, sy + y, T + top + 2.4), 0.4, 0.5, segments=10, axis='Y'), collider=False)
-    # the winder house behind it, the ropes from the wheels to its drum, a back strut
+    # two sheave wheels side by side, turned towards the winder house (their ropes run along y): each rope comes up
+    # from the winder's drum, over its wheel and straight down the shaft to the cage
     wx, wy = -8.0, -19.0
+    wheel, wz = 2.0, T + top + 2.4
+    for k, u in enumerate((-1.0, 1.0)):
+        cx, cy = sx + u, sy - wheel + 0.6         # the wheel's front edge is over the middle of the shaft
+        s.add_part("sheave%d" % k, STEEL, lambda bm, cx=cx, cy=cy: cylinder(bm, (cx, cy, wz), wheel, 0.3, segments=24, axis='X'), collider=False, smooth=True, mat="Metal")
+        s.add_part("sheave%d_hub" % k, DARK, lambda bm, cx=cx, cy=cy: cylinder(bm, (cx, cy, wz), 0.4, 0.5, segments=10, axis='X'), collider=False)
+        s.add_part("hoist%d" % k, DARK, lambda bm, cx=cx, cy=cy: beam(bm, (cx, cy + wheel, wz), (cx, cy + wheel, T + 9.0), 0.08), collider=False)
+        s.add_part("rope%d" % k, DARK, lambda bm, cx=cx, cy=cy: beam(bm, (cx, cy - 0.9, wz + 1.78), (wx + 0.6 * (cx - sx), wy + 4.3, T + 4.6), 0.08), collider=False)
+    s.add_part("cage", (0.55, 0.57, 0.6), lambda bm: box(bm, (sx, sy + 0.6, T + 7.5), (3.0, 1.6, 3.0)), collider=False, mat="Grating")
+    # the winder house behind the headframe, its rope drum showing at the wall facing the wheels
     shed(s, "winder", (wx, wy), (11, 8, 6), rot=90, wall=SHEET_BLUE, roof_rise=1.5)
-    for k, y in enumerate((-1.0, 1.0)):
-        s.add_part("rope%d" % k, DARK, lambda bm, y=y: beam(bm, (sx + 0.3 * y, sy - 1.8, T + top + 2.4), (wx + 0.6 * y, wy + 4.2, T + 5.0), 0.08), collider=False)
+    s.add_part("winder_drum", DARK, lambda bm: cylinder(bm, (wx, wy + 4.3, T + 4.6), 0.9, 2.6, segments=16, axis='X'), collider=False)
     for u in (-1, 1):
         s.add_part("strut%+d" % u, RUST, lambda bm, u=u: beam(bm, (sx + 3.0 * u, sy - 12.0, T + 0.5), (sx + head * u, sy - head, T + top * 0.8), 0.5), mat="Metal")
     # conveyor from the headframe up to the ore bin, on two trestles
