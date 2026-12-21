@@ -96,9 +96,15 @@ namespace Foothold
                     RectTransform card = Kit.Column(row, 2f, 6, "Card");
                     Kit.Background(card, Kit.Skin?.box?.normal?.background, d == selected ? Kit.Colors.Selected : Kit.Colors.Row);
                     Kit.Size(card, width: 160f, height: 150f);
-                    Kit.Picture(card, Preview(d, 128), 148f, 92f);
-                    Kit.Label(card, d.title, 13f, d == selected ? Kit.Colors.Accent : Kit.Colors.Text, true);
-                    Kit.Label(card, Size(d), 11f, Kit.Colors.Muted);
+                    UnityEngine.UI.RawImage picture = Kit.Picture(card, Preview(d, 128), 148f, 92f);
+                    bool unlocked = d.Unlocked;
+                    if (!unlocked && picture != null)
+                    {
+                        // not researched yet: dimmed, with the node that unlocks it
+                        picture.color = new Color(1f, 1f, 1f, 0.35f);
+                    }
+                    Kit.Label(card, d.title, 13f, d == selected ? Kit.Colors.Accent : unlocked ? Kit.Colors.Text : Kit.Colors.Muted, true);
+                    Kit.Label(card, unlocked ? Size(d) : "Needs " + d.TechTitle, 11f, unlocked ? Kit.Colors.Muted : Kit.Colors.Warn);
                     UnityEngine.UI.Button pick = card.gameObject.AddComponent<UnityEngine.UI.Button>();
                     pick.targetGraphic = card.GetComponent<UnityEngine.UI.Image>();
                     pick.onClick.AddListener(() => { selected = definition; Rebuild(); });

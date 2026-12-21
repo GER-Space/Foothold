@@ -66,11 +66,16 @@ namespace Foothold
         public static double slabDecalSink = 0.15d;
         public static double slabDecalMargin = 0d;
 
-        /// <summary>The resource off-world launches use up, one unit per ton of dry mass.</summary>
+        /// <summary>The resource off-world launches use up, shipPartsPerTon per ton of dry mass.</summary>
         public static string shipPartsResource = "RocketParts";
 
-        /// <summary>Ship parts per ton of dry mass for a launch from a colony</summary>
-        public static double shipPartsPerTon = 1d;
+        /// <summary>Ship parts per ton of dry mass for a launch from a colony (400 = mass for mass with the Community Resource Pack RocketParts, 2.5 kg, like EL)</summary>
+        public static double shipPartsPerTon = 400d;
+        /// <summary>
+        /// Speed of mines and industry recipes (not food and water): 1 = Extraplanetary Launchpads' speed (a workshop
+        /// makes RocketParts as fast as EL's workshop part); lower is slower
+        /// </summary>
+        public static double industrySpeed = 1d;
 
         /// <summary>Resources a vessel launched from a colony doesn't take from the stock (made on board)</summary>
         public static string freeLaunchResources = "ElectricCharge, IntakeAir";
@@ -124,6 +129,7 @@ namespace Foothold
                 node.TryGetValue("colonistHireBody", ref colonistHireBody);
                 node.TryGetValue("shipPartsResource", ref shipPartsResource);
                 node.TryGetValue("shipPartsPerTon", ref shipPartsPerTon);
+                node.TryGetValue("industrySpeed", ref industrySpeed);
                 node.TryGetValue("freeLaunchResources", ref freeLaunchResources);
                 node.TryGetValue("recycleFactor", ref recycleFactor);
                 node.TryGetValue("legacyWindow", ref legacyWindow);

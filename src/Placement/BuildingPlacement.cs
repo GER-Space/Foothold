@@ -39,6 +39,10 @@ namespace Foothold
         /// <summary>Why the building can't be placed from this vessel, or null</summary>
         public static string CannotPlace(BuildingDefinition definition, Colony target, Vessel vessel)
         {
+            if (!definition.Unlocked)
+            {
+                return "needs " + definition.TechTitle + " (research)";
+            }
             if (Active)
             {
                 return "already placing a building";

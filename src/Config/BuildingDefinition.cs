@@ -160,6 +160,16 @@ namespace Foothold
         /// mask of its ground. The first one is the default.
         /// </summary>
         public List<LayoutDefinition> layouts = new List<LayoutDefinition>();
+        /// <summary>The R&amp;D node that unlocks the building in career and science games (null: always)</summary>
+        public string techRequired;
+
+        /// <summary>Researched (always in sandbox)</summary>
+        public bool Unlocked => string.IsNullOrEmpty(techRequired) ||
+            ResearchAndDevelopment.GetTechnologyState(techRequired) == RDTech.State.Available;
+
+        /// <summary>The title of the node that unlocks it</summary>
+        public string TechTitle => string.IsNullOrEmpty(techRequired) ? "" : ResearchAndDevelopment.GetTechnologyTitle(techRequired) ?? techRequired;
+
         /// <summary>Roads lead into this building (false: tunnels)</summary>
         public bool roadLink = true;
 
@@ -197,6 +207,7 @@ namespace Foothold
             node.TryGetValue("isCore", ref definition.isCore);
             node.TryGetValue("isConnector", ref definition.isConnector);
             node.TryGetValue("roadLink", ref definition.roadLink);
+            definition.techRequired = node.GetValue("techRequired");
             node.TryGetValue("colonistCapacity", ref definition.colonistCapacity);
             node.TryGetValue("jobs", ref definition.jobs);
             node.TryGetValue("requiresColony", ref definition.requiresColony);

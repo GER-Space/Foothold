@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 
 namespace Foothold
 {
@@ -50,7 +51,7 @@ namespace Foothold
                 foreach (Mine mine in definition.mines)
                 {
                     building.abundance.TryGetValue(mine.resource, out double abundance);
-                    resources.Add(mine.resource, mine.perDayPerPercent * abundance * 100d * days * efficiency);
+                    resources.Add(mine.resource, mine.perDayPerPercent * abundance * 100d * days * efficiency * FootholdSettings.industrySpeed);
                 }
 
                 // a workshop with vessels to take apart does that, and makes nothing else meanwhile
@@ -62,7 +63,9 @@ namespace Foothold
 
                 foreach (Recipe recipe in definition.recipes)
                 {
-                    RunRecipe(resources, recipe, days * efficiency);
+                    // industry runs at industrySpeed, food and water as configured
+                    bool lifeSupport = recipe.outputs.Any(o => LifeSupport.Resources.Contains(o.resource));
+                    RunRecipe(resources, recipe, days * efficiency * (lifeSupport ? 1d : FootholdSettings.industrySpeed));
                 }
             }
 
