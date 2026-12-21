@@ -63,7 +63,7 @@ def start(name, size):
     red = fs.cover(edge, s.px)
     blue = red * fs.cover(CONCRETE_BAND - edge, s.px)
     # the platform of the same size has this mask already (platforms.py): share it, KK loads each texture once
-    s.mask_url = "Foothold/Statics/Platforms/Foothold_Platform_%s_Mask" % size
+    s.mask_url = "Foothold/Statics/Foothold_Platform_%s_Mask" % size
     s.preview = fs.preview_colors(red, red * 0, blue)
     return s
 
@@ -72,12 +72,13 @@ def core():
     """the colony's heart: a glass dome (domekit) over a plaza with the command tower, offices and a lawn"""
     s = start("Foothold_Core_M", "M")
     floor = domekit.add_dome(s, CORE_DOME_RADIUS, CORE_DOME_HEIGHT)
-    s.add_part("lawn", LAWN, lambda bm: domekit.disc(bm, CORE_DOME_RADIUS - 1.0, T + 0.05, inner=11.0), collider=False)
+    s.add_part("lawn", (1, 1, 1), lambda bm: domekit.disc(bm, CORE_DOME_RADIUS - 1.0, T + 0.05, inner=11.0), collider=False, mat="Lawn")
     # command tower: two hex tiers, a glass top with lights and an antenna
-    s.add_part("tower1", LIGHT, lambda bm: hex_prism(bm, (0, 0), 7, T, 5))
-    s.add_part("tower2", WHITE, lambda bm: hex_prism(bm, (0, 0), 5, T + 5, 4))
+    s.add_part("tower1", LIGHT, lambda bm: hex_prism(bm, (0, 0), 7, T, 5), mat="Panels")
+    s.add_part("tower1_windows", WHITE, lambda bm: hex_prism(bm, (0, 0), 7.05, T + 1.2, 2.2), collider=False, mat="Windows")
+    s.add_part("tower2", WHITE, lambda bm: hex_prism(bm, (0, 0), 5, T + 5, 4), mat="Panels")
     s.add_part("tower_glass", GLASS, lambda bm: hex_prism(bm, (0, 0), 4.2, T + 9, 2.2), collider=False)
-    s.add_part("tower_roof", GREY, lambda bm: hex_prism(bm, (0, 0), 4.6, T + 11.2, 0.4))
+    s.add_part("tower_roof", GREY, lambda bm: hex_prism(bm, (0, 0), 4.6, T + 11.2, 0.4), mat="Metal")
     s.add_part("tower_band", LIGHTS, lambda bm: hex_prism(bm, (0, 0), 7.05, T + 3.0, 0.5), shader="KSP/Unlit", collider=False)
     s.add_part("mast", GREY, lambda bm: cylinder(bm, (0, 0, T + 13.5), 0.15, 4, segments=8), collider=False)
     s.add_part("mast_light", RED, lambda bm: box(bm, (0, 0, T + 15.6), (0.4, 0.4, 0.4)), shader="KSP/Unlit", collider=False)
@@ -85,9 +86,9 @@ def core():
     for i in range(3):
         a = math.radians(120 * i + 90)
         c = (15.5 * math.cos(a), 15.5 * math.sin(a))
-        s.add_part("office%d" % i, WHITE, lambda bm, c=c, a=a: box(bm, (c[0], c[1], T + 2.0), (9, 5, 4), rot_z=math.degrees(a) + 90))
-        s.add_part("office%d_windows" % i, WARM, lambda bm, c=c, a=a: box(bm, (c[0], c[1], T + 2.6), (9.1, 5.1, 0.6), rot_z=math.degrees(a) + 90),
-                   shader="KSP/Unlit", collider=False)
+        s.add_part("office%d" % i, WHITE, lambda bm, c=c, a=a: box(bm, (c[0], c[1], T + 2.0), (9, 5, 4), rot_z=math.degrees(a) + 90), mat="Panels")
+        s.add_part("office%d_windows" % i, WHITE, lambda bm, c=c, a=a: box(bm, (c[0], c[1], T + 2.0), (9.05, 5.05, 2.0), rot_z=math.degrees(a) + 90),
+                   collider=False, mat="Windows")
     # lamp posts around the plaza
     for i in range(6):
         a = math.radians(60 * i + 30)

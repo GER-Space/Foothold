@@ -33,6 +33,9 @@ import bmesh
 import numpy as np
 from mathutils import Matrix, Vector
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import materials  # noqa: E402
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.normpath(os.path.join(HERE, "..", ".."))
 STATICS = os.path.join(REPO, "GameData", "Foothold", "Statics")
@@ -238,7 +241,9 @@ class Static:
         # statics use KK's PBR shaders (KK/PBR/Metallic, KK/PBR/Transparent); vessel parts (Parts folder) keep KSP's
         # stock shaders, which their editor icons need
         self.pbr = "Parts" not in folder
-        self.out = os.path.join(STATICS, folder)
+        # all statics in one folder with the material library's textures (KSP finds a model's textures only in its
+        # own folder); the folder argument only sorts the vessel parts
+        self.out = STATICS if self.pbr else os.path.join(STATICS, folder)
         os.makedirs(self.out, exist_ok=True)
 
         self.cells = footprint_polygons(side)
@@ -383,7 +388,18 @@ class Static:
 
     # --- materials
 
-    def material(self, name, shader, color, image=None, metal=0.0, smooth=None):
+    def library_image(self, file, normal=False):
+        """an image of the material library (materials.py, made by make_materials.py), loaded once per static"""
+        if not hasattr(self, "_library"):
+            self._library = {}
+        if file not in self._library:
+            img = bpy.data.images.load(os.path.join(STATICS, file + ".png"))
+            if normal:
+                img.colorspace_settings.is_data = True
+            self._library[file] = img
+        return self._library[file]
+
+    def material(self, name, shader, color, image=None, metal=0.0, smooth=None, family=None):
         """A material: in KSP the given stock shader, or for statics (pbr) KK's PBR shaders: KSP/Diffuse becomes
         KK/PBR/Metallic with metal and smoothness, KSP/Unlit KK/PBR/Metallic glowing in its colour, the translucent
         shaders KK/PBR/Transparent. The preview renders use the same values (Principled BSDF)."""
@@ -393,6 +409,28 @@ class Static:
         glass = "Translucent" in shader or "Transparent" in shader
         if smooth is None:
             smooth = 0.95 if glass else 0.3
+        lib = materials.MATERIALS.get(family) if family else None
+        if lib is not None and self.pbr:
+            # a material of the library: its maps carry metal and smoothness, the colour tints its colour map
+            props.shaderName = "KK/PBR/Metallic"
+            glow_color = tuple(lib["glow"]) + (1.0,) if lib["glow"] else (0, 0, 0, 1)
+            for prop, value in (("_Color", color), ("_EmissionColor", glow_color)):
+                c = props.color.properties.add()
+                c.name = prop
+                c.value = value
+            for prop in ("_Metallic", "_Smoothness"):
+                f = props.float3.properties.add()
+                f.name = prop
+                f.value = 1.0
+            maps = [("_MainTex", "", False), ("_MetallicGlossMap", "_MG", False), ("_BumpMap", "_NRM", True)]
+            if lib["glow"]:
+                maps.append(("_EmissionMap", "_Glow", False))
+            for prop, suffix, normal in maps:
+                t = props.texture.properties.add()
+                t.name = prop
+                t.tex = self.library_image(materials.file_name(family, suffix), normal).name
+                t.type = normal
+            return self._library_preview(mat, color, lib, family)
         if self.pbr and image is None:
             props.shaderName = "KK/PBR/Transparent" if glass else "KK/PBR/Metallic"
             albedo = (0.05, 0.05, 0.05, 1.0) if glow else color
@@ -433,6 +471,35 @@ class Static:
         if glow:
             bsdf.inputs["Emission Color"].default_value = color
             bsdf.inputs["Emission Strength"].default_value = 3.0
+        return mat
+
+    def _library_preview(self, mat, color, lib, family):
+        """the preview nodes of a library material: colour map times tint, normal map, metal and smoothness"""
+        mat.use_nodes = True
+        nodes = mat.node_tree.nodes
+        links = mat.node_tree.links
+        bsdf = nodes.get("Principled BSDF")
+        teximg = nodes.new("ShaderNodeTexImage")
+        teximg.image = self.library_image(materials.file_name(family))
+        mix = nodes.new("ShaderNodeMix")
+        mix.data_type = 'RGBA'
+        mix.blend_type = 'MULTIPLY'
+        mix.inputs["Factor"].default_value = 1.0
+        mix.inputs["B"].default_value = color
+        links.new(teximg.outputs["Color"], mix.inputs["A"])
+        links.new(mix.outputs["Result"], bsdf.inputs["Base Color"])
+        nrm = nodes.new("ShaderNodeTexImage")
+        nrm.image = self.library_image(materials.file_name(family, "_NRM"), True)
+        nmap = nodes.new("ShaderNodeNormalMap")
+        links.new(nrm.outputs["Color"], nmap.inputs["Color"])
+        links.new(nmap.outputs["Normal"], bsdf.inputs["Normal"])
+        bsdf.inputs["Metallic"].default_value = lib["metal"]
+        bsdf.inputs["Roughness"].default_value = 1.0 - lib["smooth"]
+        if lib["glow"]:
+            glow = nodes.new("ShaderNodeTexImage")
+            glow.image = self.library_image(materials.file_name(family, "_Glow"))
+            links.new(glow.outputs["Color"], bsdf.inputs["Emission Color"])
+            bsdf.inputs["Emission Strength"].default_value = 2.0
         return mat
 
     def ground_material(self):
@@ -653,7 +720,23 @@ def vault(bm, center, radius, length, axis='X', segments=16):
     bm.faces.new((a[0], b[0], b[-1], a[-1]))       # floor
 
 
-def _finish_part_mesh(bm, smooth):
+def _box_uvs(bm, uv, tile):
+    """UVs in meters / tile, projected along each face's main axis (the library's textures keep their scale)"""
+    for f in bm.faces:
+        n = f.normal
+        ax, ay, az = abs(n.x), abs(n.y), abs(n.z)
+        for l in f.loops:
+            p = l.vert.co
+            if az >= ax and az >= ay:
+                u, v = p.x, p.y
+            elif ax >= ay:
+                u, v = p.y * (1 if n.x > 0 else -1), p.z
+            else:
+                u, v = -p.x * (1 if n.y > 0 else -1), p.z
+            l[uv].uv = (u / tile, v / tile)
+
+
+def _finish_part_mesh(bm, smooth, tile=None):
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.001)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     if smooth:
@@ -662,29 +745,36 @@ def _finish_part_mesh(bm, smooth):
         sharp = [e for e in bm.edges if len(e.link_faces) == 2 and e.calc_face_angle(0) > math.radians(35)]
         bmesh.ops.split_edges(bm, edges=sharp)
     uv = bm.loops.layers.uv.verify()
-    for f in bm.faces:
-        for l in f.loops:
-            l[uv].uv = (0.5, 0.5)
+    if tile:
+        bm.normal_update()
+        _box_uvs(bm, uv, tile)
+    else:
+        for f in bm.faces:
+            for l in f.loops:
+                l[uv].uv = (0.5, 0.5)
     bmesh.ops.triangulate(bm, faces=bm.faces)
 
 
-def _add_part(self, name, color, build, shader="KSP/Diffuse", collider=True, smooth=False, metal=0.0, gloss=None):
-    """A building part: build(bm) fills a bmesh. metal / gloss: the PBR material (0..1; gloss None: the shader's
+def _add_part(self, name, color, build, shader="KSP/Diffuse", collider=True, smooth=False, metal=0.0, gloss=None, mat=None):
+    """A building part: build(bm) fills a bmesh. mat: a material of the library (materials.py: "Concrete", "Panels",
+    ...; colour tints it, box-projected UVs); else metal / gloss: a flat PBR material (0..1; gloss None: the shader's
     default smoothness). collider: True a convex mesh collider of the part's hull, "mesh" a
     mesh collider of the part itself (for shapes a hull would fill in, like a bent tunnel), False none."""
     bm = bmesh.new()
     build(bm)
     hull_source = bm.copy() if collider is True else None
-    _finish_part_mesh(bm, smooth)
+    lib = materials.MATERIALS.get(mat) if mat and self.pbr else None
+    _finish_part_mesh(bm, smooth, lib["tile"] if lib else None)
     if collider == "mesh":
         mesh_col = bm.copy()
     obj = _mesh_object(name, bm, self.root)
     if not hasattr(self, "_materials"):
         self._materials = {}
-    key = (shader, tuple(color), metal, gloss)
+    key = (shader, tuple(color), metal, gloss, mat if lib else None)
     if key not in self._materials:
-        self._materials[key] = self.material("%s_%d" % (shader.split("/")[-1].lower(), len(self._materials)), shader,
-                                             tuple(color) + (1,) * (4 - len(color)), metal=metal, smooth=gloss)
+        self._materials[key] = self.material("%s_%d" % ((mat or shader.split("/")[-1]).lower(), len(self._materials)), shader,
+                                             tuple(color) + (1,) * (4 - len(color)), metal=metal, smooth=gloss,
+                                             family=mat if lib else None)
     obj.data.materials.append(self._materials[key])
     if collider == "mesh":
         col = _mesh_object("col_" + name, mesh_col, self.root)

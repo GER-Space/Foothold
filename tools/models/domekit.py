@@ -23,11 +23,12 @@ T = fs.TOP
 TUBE_HALF_WIDTH = 2.6
 TUBE_WALL = 1.0
 
-FRAME = (0.86, 0.87, 0.88)
+FRAME = (0.95, 0.95, 0.96)
+WHITE_TINT = (1.0, 1.0, 1.0)
 GLASS = (0.62, 0.80, 0.95, 0.22)
 RING = (0.55, 0.55, 0.53)
-TUBE = (0.80, 0.80, 0.78)
-DOOR = (0.30, 0.31, 0.33)
+TUBE = (0.92, 0.92, 0.90)
+DOOR = (0.40, 0.41, 0.43)
 LIGHTS = (0.65, 0.9, 1.0)
 GLASS_SHADER = "KSP/Alpha/Translucent Specular"     # KK/PBR/Transparent for statics (foothold_static.material)
 
@@ -155,9 +156,9 @@ def add_dome(s, radius, height, wall=1.2):
     sides of a corner of the base) share an entrance pod with one passage into the dome; a port on its own gets a
     straight airlock. Returns the floor height inside."""
     z0 = T + wall
-    s.add_part("dome_wall", RING, lambda bm: ring_wall(bm, radius, T, wall), collider=False)
+    s.add_part("dome_wall", WHITE_TINT, lambda bm: ring_wall(bm, radius, T, wall), collider=False, mat="Concrete")
     s.add_part("dome_glass", GLASS, lambda bm: dome_shell(bm, radius, height, z0), shader=GLASS_SHADER)
-    s.add_part("dome_frame", FRAME, lambda bm: dome_frame(bm, radius, height, z0), collider=False, metal=0.7, gloss=0.55)
+    s.add_part("dome_frame", FRAME, lambda bm: dome_frame(bm, radius, height, z0), collider=False, mat="Metal")
     all_ports = ports(s.side)
     used = set()
     k = 0
@@ -180,12 +181,12 @@ def add_dome(s, radius, height, wall=1.2):
         for port, normal in ((p, n), (q, m)):
             _airlock(s, k, port, normal, port - normal * (np.dot(port - pod, normal)))
             k += 1
-        s.add_part("pod%d" % (k // 2), TUBE, lambda bm, c=pod: fs.cylinder(bm, (c[0], c[1], T + POD_WALL / 2), POD_RADIUS, POD_WALL, segments=20))
-        s.add_part("pod%d_roof" % (k // 2), TUBE, lambda bm, c=pod: fs.dome(bm, (c[0], c[1], T + POD_WALL), POD_RADIUS, segments=20), smooth=True)
+        s.add_part("pod%d" % (k // 2), TUBE, lambda bm, c=pod: fs.cylinder(bm, (c[0], c[1], T + POD_WALL / 2), POD_RADIUS, POD_WALL, segments=20), mat="Panels")
+        s.add_part("pod%d_roof" % (k // 2), TUBE, lambda bm, c=pod: fs.dome(bm, (c[0], c[1], T + POD_WALL), POD_RADIUS, segments=20), smooth=True, mat="Panels")
         s.add_part("pod%d_band" % (k // 2), LIGHTS, lambda bm, c=pod: fs.cylinder(bm, (c[0], c[1], T + POD_WALL - 0.4), POD_RADIUS + 0.03, 0.3, segments=20, caps=False),
                    shader="KSP/Unlit", collider=False, smooth=True)
         inside = towards * (radius - 1.5)
-        s.add_part("passage%d" % (k // 2), TUBE, lambda bm, a=pod, b=inside: straight_tube(bm, a, b, tube_profile()))
+        s.add_part("passage%d" % (k // 2), TUBE, lambda bm, a=pod, b=inside: straight_tube(bm, a, b, tube_profile()), mat="Panels")
     return z0
 
 
@@ -195,9 +196,9 @@ POD_WALL = 3.2
 
 def _airlock(s, k, port, normal, inner_end):
     """a tube with the tunnel's cross-section from inner_end out to the port, with a door frame and a lamp there"""
-    s.add_part("airlock%02d" % k, TUBE, lambda bm, a=inner_end, b=port: straight_tube(bm, a, b, tube_profile()))
+    s.add_part("airlock%02d" % k, TUBE, lambda bm, a=inner_end, b=port: straight_tube(bm, a, b, tube_profile()), mat="Panels")
     outer = port - normal * 0.6
-    s.add_part("airlock%02d_frame" % k, DOOR, lambda bm, a=outer, b=port: straight_tube(bm, a, b, tube_profile(1.12)), collider=False)
+    s.add_part("airlock%02d_frame" % k, DOOR, lambda bm, a=outer, b=port: straight_tube(bm, a, b, tube_profile(1.12)), collider=False, mat="Metal")
     lamp = port - normal * 0.3
     s.add_part("airlock%02d_lamp" % k, LIGHTS,
                lambda bm, c=lamp: fs.box(bm, (c[0], c[1], T + TUBE_WALL * 1.12 + TUBE_HALF_WIDTH * 1.12 + 0.15), (0.5, 0.5, 0.25)),
