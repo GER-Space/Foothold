@@ -91,12 +91,16 @@ namespace Foothold
                 {
                     continue;
                 }
-                HashSet<int> worldEdges = Links(road, cells);
+                HashSet<int> worldEdges = Links(road, cells, out string why);
                 if (!Fit(definition, worldEdges, out LayoutDefinition layout, out int steps))
                 {
+                    Log.UserWarning(colony.Key + ": no road layout for " + road.cell + " (" + why + ")");
                     continue;
                 }
-                Apply(road, layout, steps);
+                if (Apply(road, layout, steps))
+                {
+                    Log.Normal(colony.Key + ": road " + road.cell + " -> " + layout.title + " turned " + (60 * steps) + "° (" + why + ")");
+                }
             }
         }
 
@@ -105,8 +109,9 @@ namespace Foothold
         /// heading 0): to every road next to it; to buildings only at its ends (when fewer than two roads meet it),
         /// so a road along a building doesn't branch into it at every cell.
         /// </summary>
-        private static HashSet<int> Links(Building road, Dictionary<HexCoord, List<KeyValuePair<CellPart, Building>>> cells)
+        private static HashSet<int> Links(Building road, Dictionary<HexCoord, List<KeyValuePair<CellPart, Building>>> cells, out string why)
         {
+            List<string> seen = new List<string>();
             CellPart own = new CellPart(road.cell);
             List<int> roads = new List<int>();
             List<int> buildings = new List<int>();
@@ -121,7 +126,13 @@ namespace Foothold
                 foreach (KeyValuePair<CellPart, Building> other in list)
                 {
                     BuildingDefinition definition = other.Value.Definition;
-                    if (other.Value == road || definition == null || !CellPart.Touch(own, other.Key))
+                    if (other.Value == road || definition == null)
+                    {
+                        continue;
+                    }
+                    bool touches = CellPart.Touch(own, other.Key);
+                    seen.Add("dir " + direction + ": " + definition.title + " " + other.Key + (touches ? "" : " (no shared edge)"));
+                    if (!touches)
                     {
                         continue;
                     }
@@ -155,6 +166,7 @@ namespace Foothold
             {
                 links.AddRange(buildings.Take(2));
             }
+            why = (seen.Count > 0 ? string.Join("; ", seen) : "nothing around") + "; links " + string.Join(",", links);
             // HexCoord's directions run clockwise from +30°, the layouts' edges counter-clockwise from +30°
             return new HashSet<int>(links.Select(d => (6 - d) % 6));
         }
@@ -190,13 +202,15 @@ namespace Foothold
         }
 
         /// <summary>Gives a road piece the layout's blend mask and turns it to the heading (when they differ)</summary>
-        private static void Apply(Building road, LayoutDefinition layout, int steps)
+        /// <returns>true if it changed</returns>
+        private static bool Apply(Building road, LayoutDefinition layout, int steps)
         {
             KerbalKonstructs.Core.StaticInstance instance = KerbalKonstructs.API.getStaticInstanceByUUID(road.uuid);
             if (instance?.gameObject == null)
             {
-                return;
+                return false;
             }
+            bool changed = false;
             float heading = 60f * steps;
             float now = Building.HeadingOf(instance);
             if (Mathf.Abs(Mathf.DeltaAngle(now, heading)) > 1f)
@@ -205,12 +219,15 @@ namespace Foothold
                 instance.gameObject.transform.localEulerAngles = new Vector3(angles.x, heading, angles.z);
                 instance.Update();
                 road.heading = heading;
+                changed = true;
             }
             if (layout.blendMask != null && KerbalKonstructs.API.GetBlendMask(road.uuid, groundMesh) != layout.blendMask)
             {
                 KerbalKonstructs.API.SetBlendMask(road.uuid, layout.blendMask, groundMesh);
+                changed = true;
             }
             road.layout = layout.title;
+            return changed;
         }
     }
 }
