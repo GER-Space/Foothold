@@ -196,7 +196,7 @@ namespace Foothold
                 Object.Destroy(grid.gameObject);
                 grid = null;
             }
-            if (!placed && instance != null && !moving)
+            if (!placed && instance != null && !moving && API.getStaticInstanceByUUID(instance.UUID) != null)
             {
                 // a new building closed without placing: the static goes away again (a moved one is back in place)
                 API.RemoveStatic(instance.UUID);
