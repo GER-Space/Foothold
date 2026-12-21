@@ -29,7 +29,7 @@ RING = (0.55, 0.55, 0.53)
 TUBE = (0.80, 0.80, 0.78)
 DOOR = (0.30, 0.31, 0.33)
 LIGHTS = (0.65, 0.9, 1.0)
-GLASS_SHADER = "KSP/Alpha/Translucent Specular"
+GLASS_SHADER = "KSP/Alpha/Translucent Specular"     # KK/PBR/Transparent for statics (foothold_static.material)
 
 
 # ---------------------------------------------------------------- where tunnels dock
@@ -157,7 +157,7 @@ def add_dome(s, radius, height, wall=1.2):
     z0 = T + wall
     s.add_part("dome_wall", RING, lambda bm: ring_wall(bm, radius, T, wall), collider=False)
     s.add_part("dome_glass", GLASS, lambda bm: dome_shell(bm, radius, height, z0), shader=GLASS_SHADER)
-    s.add_part("dome_frame", FRAME, lambda bm: dome_frame(bm, radius, height, z0), collider=False)
+    s.add_part("dome_frame", FRAME, lambda bm: dome_frame(bm, radius, height, z0), collider=False, metal=0.7, gloss=0.55)
     all_ports = ports(s.side)
     used = set()
     k = 0

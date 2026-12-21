@@ -235,6 +235,9 @@ class Static:
     def __init__(self, name, side, folder):
         self.name = name
         self.side = side
+        # statics use KK's PBR shaders (KK/PBR/Metallic, KK/PBR/Transparent); vessel parts (Parts folder) keep KSP's
+        # stock shaders, which their editor icons need
+        self.pbr = "Parts" not in folder
         self.out = os.path.join(STATICS, folder)
         os.makedirs(self.out, exist_ok=True)
 
@@ -380,16 +383,35 @@ class Static:
 
     # --- materials
 
-    def material(self, name, shader, color, image=None):
+    def material(self, name, shader, color, image=None, metal=0.0, smooth=None):
+        """A material: in KSP the given stock shader, or for statics (pbr) KK's PBR shaders: KSP/Diffuse becomes
+        KK/PBR/Metallic with metal and smoothness, KSP/Unlit KK/PBR/Metallic glowing in its colour, the translucent
+        shaders KK/PBR/Transparent. The preview renders use the same values (Principled BSDF)."""
         mat = bpy.data.materials.new(name)
         props = mat.mumatprop                # what KSP gets (io_object_mu's material properties)
-        props.shaderName = shader
+        glow = shader == "KSP/Unlit"
+        glass = "Translucent" in shader or "Transparent" in shader
+        if smooth is None:
+            smooth = 0.95 if glass else 0.3
+        if self.pbr and image is None:
+            props.shaderName = "KK/PBR/Transparent" if glass else "KK/PBR/Metallic"
+            albedo = (0.05, 0.05, 0.05, 1.0) if glow else color
+            for prop, value in (("_Color", albedo), ("_EmissionColor", color if glow else (0, 0, 0, 1))):
+                c = props.color.properties.add()
+                c.name = prop
+                c.value = value
+            for prop, value in (("_Metallic", metal), ("_Smoothness", smooth)):
+                f = props.float3.properties.add()      # Range properties
+                f.name = prop
+                f.value = value
+        else:
+            props.shaderName = shader
+            col = props.color.properties.add()
+            col.name = "_Color"
+            col.value = color
         tex = props.texture.properties.add()
         tex.name = "_MainTex"
         tex.tex = self.white.name
-        col = props.color.properties.add()
-        col.name = "_Color"
-        col.value = color
         mat.use_nodes = True                 # what the preview renders show
         nodes = mat.node_tree.nodes
         bsdf = nodes.get("Principled BSDF")
@@ -402,12 +424,13 @@ class Static:
         mix.inputs["B"].default_value = color
         mat.node_tree.links.new(teximg.outputs["Color"], mix.inputs["A"])
         mat.node_tree.links.new(mix.outputs["Result"], bsdf.inputs["Base Color"])
-        bsdf.inputs["Roughness"].default_value = 0.9
+        bsdf.inputs["Roughness"].default_value = 1.0 - smooth if self.pbr else 0.9
+        bsdf.inputs["Metallic"].default_value = metal if self.pbr else 0.0
         if len(color) == 4 and color[3] < 1.0:
             # glass: see-through in the previews too
             bsdf.inputs["Alpha"].default_value = color[3]
-            bsdf.inputs["Roughness"].default_value = 0.1
-        if shader == "KSP/Unlit":
+            bsdf.inputs["Roughness"].default_value = 0.05
+        if glow:
             bsdf.inputs["Emission Color"].default_value = color
             bsdf.inputs["Emission Strength"].default_value = 3.0
         return mat
@@ -645,8 +668,9 @@ def _finish_part_mesh(bm, smooth):
     bmesh.ops.triangulate(bm, faces=bm.faces)
 
 
-def _add_part(self, name, color, build, shader="KSP/Diffuse", collider=True, smooth=False):
-    """A building part: build(bm) fills a bmesh. collider: True a convex mesh collider of the part's hull, "mesh" a
+def _add_part(self, name, color, build, shader="KSP/Diffuse", collider=True, smooth=False, metal=0.0, gloss=None):
+    """A building part: build(bm) fills a bmesh. metal / gloss: the PBR material (0..1; gloss None: the shader's
+    default smoothness). collider: True a convex mesh collider of the part's hull, "mesh" a
     mesh collider of the part itself (for shapes a hull would fill in, like a bent tunnel), False none."""
     bm = bmesh.new()
     build(bm)
@@ -657,9 +681,10 @@ def _add_part(self, name, color, build, shader="KSP/Diffuse", collider=True, smo
     obj = _mesh_object(name, bm, self.root)
     if not hasattr(self, "_materials"):
         self._materials = {}
-    key = (shader, tuple(color))
+    key = (shader, tuple(color), metal, gloss)
     if key not in self._materials:
-        self._materials[key] = self.material("%s_%d" % (shader.split("/")[-1].lower(), len(self._materials)), shader, tuple(color) + (1,) * (4 - len(color)))
+        self._materials[key] = self.material("%s_%d" % (shader.split("/")[-1].lower(), len(self._materials)), shader,
+                                             tuple(color) + (1,) * (4 - len(color)), metal=metal, smooth=gloss)
     obj.data.materials.append(self._materials[key])
     if collider == "mesh":
         col = _mesh_object("col_" + name, mesh_col, self.root)
