@@ -245,6 +245,36 @@ def gallery(s, name, a, b, trestles=(0.35, 0.7)):
                        lambda bm, p=p, n=n: beam(bm, (p[0] + n.x, p[1] + n.y, T), (p[0] + n.x, p[1] + n.y, p[2] - 1.1), 0.35), collider=False, mat="Metal")
 
 
+def open_belt(s, name, a, b, trestles=(0.3, 0.62)):
+    """an open belt conveyor from a up to b: a steel frame, the dark belt with ore on it, trestles to the ground"""
+    up = 0.3
+    s.add_part(name + "_frame", RUST, lambda bm: beam(bm, a, b, 1.6, 0.45), mat="Metal")
+    s.add_part(name, DARK, lambda bm: beam(bm, (a[0], a[1], a[2] + up), (b[0], b[1], b[2] + up), 1.2, 0.08), collider=False)
+    s.add_part(name + "_ore", (0.62, 0.52, 0.44), lambda bm: beam(bm, (a[0], a[1], a[2] + up + 0.1), (b[0], b[1], b[2] + up + 0.1), 0.7, 0.12), collider=False, mat="Soil")
+    d = Vector(b[:2]) - Vector(a[:2])
+    n = Vector((-d.y, d.x)).normalized()
+    for t in trestles:
+        p = tuple(a[j] + (b[j] - a[j]) * t for j in range(3))
+        if p[2] - T < 1.2:
+            continue
+        for side in (-0.7, 0.7):
+            q = (p[0] + n.x * side, p[1] + n.y * side)
+            s.add_part("%s_trestle%d%+d" % (name, int(t * 100), int(side * 10)), RUST,
+                       lambda bm, q=q, p=p: beam(bm, (q[0], q[1], T), (q[0], q[1], p[2] - 0.2), 0.3), collider=False, mat="Metal")
+
+
+def ramp(bm, x0, x1, y, width, height):
+    """a wedge along x: on the ground at x0, height at x1 (a truck ramp)"""
+    w = width / 2
+    v = [bm.verts.new(p) for p in ((x0, y - w, T), (x1, y - w, T), (x1, y + w, T), (x0, y + w, T),
+                                    (x1, y - w, T + height), (x1, y + w, T + height))]
+    bm.faces.new((v[0], v[3], v[2], v[1]))          # bottom
+    bm.faces.new((v[0], v[1], v[4]))                 # sides
+    bm.faces.new((v[3], v[5], v[2]))
+    bm.faces.new((v[1], v[2], v[5], v[4]))           # the high end
+    bm.faces.new((v[0], v[4], v[5], v[3]))           # the slope
+
+
 def floodlight(s, name, c, height=9.0):
     s.add_part(name, STEEL, lambda bm: cylinder(bm, (c[0], c[1], T + height / 2), 0.15, height, segments=8), collider=False, mat="Metal")
     s.add_part(name + "_lamp", WARM, lambda bm: box(bm, (c[0], c[1], T + height + 0.2), (1.0, 0.5, 0.4)), shader="KSP/Unlit", collider=False)
@@ -332,7 +362,7 @@ def mine():
 
 def refinery():
     """ore into metal and fuel: the smelting hall with its furnace stack, the product tank farm with a catwalk, a
-    pipe rack between them and the ore hopper"""
+    pipe rack between them, and the ore bunker that trucks fill from a ramp, with a belt up into the hall"""
     s = start("Foothold_Refinery_M", "M")
     # the smelting hall, its door glowing from the furnace
     hx, hy = 6.0, 4.0
@@ -348,7 +378,10 @@ def refinery():
     for k, z in enumerate((20.0, 24.0)):
         s.add_part("stack_band%d" % k, (1, 1, 1), lambda bm, z=z: cylinder(bm, (cx, cy, T + z), 1.25, 1.2, segments=20, caps=False), collider=False, smooth=True, mat="Hazard")
     s.add_part("stack_light", RED, lambda bm: box(bm, (cx, cy, T + 27.3), (0.5, 0.5, 0.4)), shader="KSP/Unlit", collider=False)
-    s.add_part("duct", STEEL, lambda bm: beam(bm, (hx + 6.0, hy + 6.5, T + 7.0), (cx, cy - 1.3, T + 9.0), 1.2), collider=False, mat="Metal")
+    # the flue from the hall into the stack: level, from inside the hall's wall to the stack's middle, a collar at the stack
+    s.add_part("duct", STEEL, lambda bm: beam(bm, (cx, hy + 5.5, T + 8.0), (cx, cy, T + 8.0), 1.4), mat="Metal")
+    s.add_part("duct_collar", STEEL, lambda bm: beam(bm, (cx, cy - 1.6, T + 8.0), (cx, cy - 1.0, T + 8.0), 1.9), collider=False, mat="Metal")
+    s.add_part("duct_flange", STEEL, lambda bm: beam(bm, (cx, hy + 6.5, T + 8.0), (cx, hy + 7.0, T + 8.0), 1.9), collider=False, mat="Metal")
     # the tank farm: metals, fuel, oxidizer, with a catwalk over the tops
     tanks = [(-17.0, -12.0), (-17.0, -2.0), (-17.0, 8.0)]
     for k, (x, y) in enumerate(tanks):
@@ -366,12 +399,23 @@ def refinery():
         s.add_part("rackbeam%d" % k, RUST, lambda bm, x=x: beam(bm, (x, -3.5, T + 5.0), (x, 0.5, T + 5.0), 0.35), collider=False, mat="Metal")
     for k, y in enumerate((-2.6, -1.5, -0.4)):
         s.add_part("pipe%d" % k, (STEEL, WHITE, (0.85, 0.75, 0.25))[k], lambda bm, y=y: cylinder(bm, (-8.0, y, T + 5.5), 0.35, 11.0, segments=12, axis='X'), collider=False, smooth=True, mat="Metal")
-    # the ore hopper at the back, a conveyor up to the hall
-    px, py = 4.0, -19.0
-    s.add_part("hopper", SHEET_BLUE, lambda bm: cylinder(bm, (px, py, T + 5.0), 1.0, 3.6, segments=4, rot_z=45, radius2=3.6), mat="Corrugated")
-    for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
-        s.add_part("hopperleg%+d%+d" % (u, v), RUST, lambda bm, u=u, v=v: beam(bm, (px + 2.2 * u, py + 2.2 * v, T), (px + 2.2 * u, py + 2.2 * v, T + 6.2), 0.35), mat="Metal")
-    gallery(s, "feed", (px, py + 3.0, T + 4.0), (hx - 2.0, hy - 7.5, T + 7.5), trestles=(0.5,))
+    # the ore bunker: open concrete walls with ore in it, filled by trucks from a ramp at its east end
+    bx, by, bl, bw, bh = 5.0, -19.0, 14.0, 9.0, 3.5
+    for k, (dx, dy, w, d) in enumerate(((bl / 2, 0, 0.6, bw), (-bl / 2, 0, 0.6, bw), (0, bw / 2, bl, 0.6), (0, -bw / 2, bl, 0.6))):
+        s.add_part("bunkerwall%d" % k, (0.85, 0.85, 0.82), lambda bm, dx=dx, dy=dy, w=w, d=d: box(bm, (bx + dx, by + dy, T + bh / 2), (w, d, bh)), mat="Concrete")
+    s.add_part("bunker_ore", (0.62, 0.52, 0.44), lambda bm: box(bm, (bx, by, T + 1.25), (bl - 0.6, bw - 0.6, 2.5)), collider=False, mat="Soil")
+    for k, (x, y, r) in enumerate(((bx + 3.0, by + 0.5, 3.4), (bx - 2.5, by - 1.0, 2.8))):
+        s.add_part("bunker_mound%d" % k, (0.62, 0.52, 0.44), lambda bm, x=x, y=y, r=r: cylinder(bm, (x, y, T + 2.5 + r * 0.22), r, r * 0.44, segments=14, radius2=0.5), collider=False, smooth=True, mat="Soil")
+    rx0, rx1, rw = bx + bl / 2 + 15.0, bx + bl / 2 + 0.3, 6.0
+    s.add_part("ramp", (0.85, 0.85, 0.82), lambda bm: ramp(bm, rx0, rx1, by, rw, bh), mat="Concrete")
+    for side in (-1, 1):
+        s.add_part("ramp_curb%+d" % side, (1, 1, 1), lambda bm, side=side: beam(bm, (rx0, by + side * (rw / 2 - 0.2), T + 0.2), (rx1, by + side * (rw / 2 - 0.2), T + bh + 0.2), 0.4, 0.4), collider=False, mat="Hazard")
+    s.add_part("ramp_stop", (1, 1, 1), lambda bm: box(bm, (rx1 + 0.8, by, T + bh + 0.3), (0.5, rw - 0.8, 0.6)), mat="Hazard")
+    # the belt from a feeder at the bunker's north wall up into the hall's south wall, under an intake hood
+    fx = 2.0
+    s.add_part("feeder", SHEET_BLUE, lambda bm: box(bm, (fx, by + bw / 2 + 0.9, T + 1.0), (2.4, 1.8, 2.0)), mat="Corrugated")
+    open_belt(s, "belt", (fx, by + bw / 2 + 1.6, T + 1.6), (fx, hy - 6.2, T + 8.0), trestles=(0.4, 0.75))
+    s.add_part("intake", SHEET_BLUE, lambda bm: box(bm, (fx, hy - 7.0, T + 8.6), (2.6, 1.4, 2.4)), collider=False, mat="Corrugated")
     s.add_part("apron", (1, 1, 1), lambda bm: box(bm, (hx + 15.0, hy, T + 0.03), (5.0, 9.0, 0.06)), collider=False, mat="Hazard")
     s.add_part("apron_inner", (0.5, 0.5, 0.52), lambda bm: box(bm, (hx + 15.0, hy, T + 0.05), (4.0, 7.6, 0.06)), collider=False, mat="Concrete")
     floodlight(s, "mast1", (-8.0, 16.0))
@@ -438,7 +482,7 @@ BUILDINGS = [
     ("Habitat", habitat, "Habitat", "Homes for colonists: a glass dome over blocks of flats around a small park, with an airlock at every spot a tunnel can dock."),
     ("Greenhouse", greenhouse, "Greenhouse", "Food for the colony: a glass dome over planting beds under grow lights, with a water tank, and an airlock at every spot a tunnel can dock."),
     ("Mine", mine, "Mine", "Ore from below: a steel headframe over the shaft with its winder house, an open belt up to the open ore bunker over the truck bay, the spoil heap and a site office."),
-    ("Refinery", refinery, "Refinery", "Ore into metal and fuel: the smelting hall with its glowing furnace door and stack, a tank farm with a catwalk, a pipe rack and the ore hopper."),
+    ("Refinery", refinery, "Refinery", "Ore into metal and fuel: the smelting hall with its glowing furnace door and stack, a tank farm with a catwalk, a pipe rack, and an ore bunker filled from a truck ramp with a belt up into the hall."),
     ("Workshop", workshop, "Construction Workshop", "A placeholder construction workshop: a large hangar, offices and a gantry crane."),
     ("Warehouse", warehouse, "Warehouse", "A placeholder warehouse: a long hall with roller doors and stacked containers."),
     ("Hangar", hangar, "Hangar", "A placeholder hangar: a vaulted hall with a large door; a KK hangar that stores vessels."),
