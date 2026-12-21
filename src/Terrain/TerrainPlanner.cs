@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using Foothold.UIKit;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -54,8 +55,6 @@ namespace Foothold
 
         private double cutMax, fillMax, cutVolume, fillVolume, groundAtCenter;
 
-        private Rect window = new Rect(Screen.width * 0.5f + 230f, 120f, 330f, 10f);
-        private readonly int windowId = "Foothold.TerrainPlanner".GetHashCode();
 
         private static readonly FieldInfo handlesField = typeof(EditorGizmos.GizmoRotate).GetField("handles", BindingFlags.Instance | BindingFlags.NonPublic);
         private static readonly FieldInfo axisField = typeof(EditorGizmos.GizmoRotateHandle).GetField("axis", BindingFlags.Instance | BindingFlags.NonPublic);
@@ -131,11 +130,17 @@ namespace Foothold
             SetupCamera();
             AttachGizmo();
             dirty = true;
+            window = new PlannerWindow(this);
+            window.Open();
         }
 
         /// <summary>Removes the preview and the gizmos (nothing is planned)</summary>
         public void Close()
         {
+            PlannerWindow open = window;
+            window = null;
+            work = null;
+            open?.Close();
             DetachGizmos();
             foreach (GameObject go in new[] { pivot, outline != null ? outline.gameObject : null, areaOutline != null ? areaOutline.gameObject : null, drape })
             {
@@ -206,135 +211,123 @@ namespace Foothold
             }
         }
 
-        private void OnGUI()
+        /// <summary>The planner's window (the UI kit): kind, size, heading, height, gizmo, what it changes, Plan / Cancel</summary>
+        private class PlannerWindow : Window
         {
-            if (work == null || !HighLogic.LoadedSceneIsFlight)
+            private readonly TerrainPlanner planner;
+
+            public PlannerWindow(TerrainPlanner planner)
             {
-                return;
+                this.planner = planner;
             }
-            window = GUILayout.Window(windowId, window, DrawWindow, original != null ? "Change terrain work" : "Plan terrain work", GUILayout.Width(330));
-        }
 
+            protected override string Name => "Foothold.TerrainPlanner";
+            protected override float Width => 420f;
+            protected override Vector2 DefaultPosition => new Vector2(500f, 300f);
+            protected override string Title => planner.original != null ? "Change terrain work" : "Plan terrain work";
 
-        // ------------------------------------------------------------------------------------------- window
-
-        private void DrawWindow(int id)
-        {
-            GUILayout.BeginHorizontal();
-            if (GUILayout.Toggle(work.kind == TerrainWorkKind.Area, "Area", "Button") && work.kind != TerrainWorkKind.Area)
+            protected override void OnClosing()
             {
-                work.kind = TerrainWorkKind.Area;
-                Changed();
-            }
-            if (GUILayout.Toggle(work.kind == TerrainWorkKind.Strip, "Strip", "Button") && work.kind != TerrainWorkKind.Strip)
-            {
-                work.kind = TerrainWorkKind.Strip;
-                work.length = Math.Max(work.length, 4d * work.width);
-                Changed();
-            }
-            GUILayout.EndHorizontal();
-
-            double lengthStep = work.kind == TerrainWorkKind.Strip ? 50d : 10d;
-            Stepper("Length", work.length.ToString("0") + " m", () => work.length = Math.Max(10d, work.length - lengthStep),
-                () => work.length = Math.Min(2000d, work.length + lengthStep));
-            Stepper("Width", work.width.ToString("0") + " m", () => work.width = Math.Max(5d, work.width - 5d),
-                () => work.width = Math.Min(Math.Max(work.length, 10d), work.width + 5d));
-            work.width = Math.Min(work.width, work.length);
-            Stepper("Heading", work.heading.ToString("000") + "°", () => SetHeading(work.heading - 15f), () => SetHeading(work.heading + 15f));
-
-            GUILayout.BeginHorizontal();
-            GUILayout.Label("Height", GUILayout.Width(70));
-            foreach (double step in new[] { -1d, -0.1d })
-            {
-                if (GUILayout.Button(step.ToString("+0.#;-0.#"), GUILayout.Width(36)))
+                // closed with its X: like Cancel
+                if (planner.work != null)
                 {
-                    SetAltitude(work.altitude + step);
+                    planner.window = null;
+                    planner.Close();
                 }
             }
-            GUILayout.Label((work.altitude - groundAtCenter).ToString("+0.0;-0.0") + " m", GUILayout.Width(60));
-            foreach (double step in new[] { 0.1d, 1d })
+
+            private string Muted(string text) => "<color=" + Kit.RichHex(Kit.Colors.Muted) + ">" + text + "</color>";
+
+            protected override void Build(RectTransform content)
             {
-                if (GUILayout.Button(step.ToString("+0.#;-0.#"), GUILayout.Width(36)))
+                TerrainPlanner p = planner;
+                RectTransform kinds = Kit.Row(content, 6f);
+                Kit.Button(kinds, bindings, () => (p.work?.kind == TerrainWorkKind.Area ? "<color=" + Kit.RichHex(Kit.Colors.Accent) + ">Area</color>" : "Area"), () =>
                 {
-                    SetAltitude(work.altitude + step);
-                }
-            }
-            if (GUILayout.Button(new GUIContent("Ground", "The height of the ground at the center"), GUILayout.Width(55)))
-            {
-                SetAltitude(groundAtCenter);
-            }
-            GUILayout.EndHorizontal();
+                    p.work.kind = TerrainWorkKind.Area;
+                    p.Changed();
+                }, width: 120f);
+                Kit.Button(kinds, bindings, () => (p.work?.kind == TerrainWorkKind.Strip ? "<color=" + Kit.RichHex(Kit.Colors.Accent) + ">Strip</color>" : "Strip"), () =>
+                {
+                    p.work.kind = TerrainWorkKind.Strip;
+                    p.work.length = Math.Max(p.work.length, 4d * p.work.width);
+                    p.Changed();
+                }, width: 120f);
 
-            GUILayout.BeginHorizontal();
-            GUILayout.Label("Gizmo", GUILayout.Width(70));
-            if (GUILayout.Toggle(!rotateTool, "Move", "Button") && rotateTool)
-            {
-                rotateTool = false;
-                AttachGizmo();
-            }
-            if (GUILayout.Toggle(rotateTool, "Rotate", "Button") && !rotateTool)
-            {
-                rotateTool = true;
-                AttachGizmo();
-            }
-            Vessel vessel = FlightGlobals.ActiveVessel;
-            if (vessel != null && GUILayout.Button(new GUIContent("To vessel", "Put it in front of the active vessel, along its heading")))
-            {
-                Ahead(vessel, 15d + work.length / 2d, out work.latitude, out work.longitude);
-                work.heading = FlightGlobals.ship_heading;
-                work.altitude = GroundHeight(body, work.latitude, work.longitude);
-                PlacePivot();
-                AttachGizmo();
-                Changed();
-            }
-            GUILayout.EndHorizontal();
+                Stepper(content, "Length", () => p.work.length.ToString("0") + " m",
+                    () => p.work.length = Math.Max(10d, p.work.length - (p.work.kind == TerrainWorkKind.Strip ? 50d : 10d)),
+                    () => p.work.length = Math.Min(2000d, p.work.length + (p.work.kind == TerrainWorkKind.Strip ? 50d : 10d)));
+                Stepper(content, "Width", () => p.work.width.ToString("0") + " m",
+                    () => p.work.width = Math.Max(5d, p.work.width - 5d),
+                    () => p.work.width = Math.Min(Math.Max(p.work.length, 10d), p.work.width + 5d));
+                Stepper(content, "Heading", () => p.work.heading.ToString("000") + "°",
+                    () => p.SetHeading(p.work.heading - 15f), () => p.SetHeading(p.work.heading + 15f));
 
-            GUILayout.Space(4);
-            GUILayout.Label("<color=#ff6050>Cut</color>: up to " + cutMax.ToString("0.0") + " m, " + cutVolume.ToString("N0") + " m³" +
-                "     <color=#5090ff>Fill</color>: up to " + fillMax.ToString("0.0") + " m, " + fillVolume.ToString("N0") + " m³");
-            GUILayout.Label("<color=#ff8040>Changed ground</color>: " + (2d * areaHalfLength).ToString("0") + " × " + (2d * areaHalfWidth).ToString("0") +
-                " m (the terrain is levelled beyond the slab to its next vertices). No vessels may stand there when the work is finished.");
-            if (vesselsInArea.Count > 0)
-            {
-                GUILayout.Label("<color=#ff8040>In it now: " + string.Join(", ", vesselsInArea.Select(v => v.vesselName)) + "</color>");
-            }
-            GUILayout.Label("Work: " + work.HoursNeeded.ToString("0.#") + " engineer hours" +
-                (original != null && original.workDone > 0d ? " (" + Math.Min(original.workDone, work.HoursNeeded).ToString("0.#") + " done)" : ""));
-            GUILayout.Label("<size=11>Terrain detail level " + (body.pqsController?.maxLevel ?? 0) + ": map decals at least " +
-                TerrainWork.MinDecalRadius(body).ToString("0") + " m radius</size>");
-            GUILayout.Label("<size=11>Drag the gizmo's arrows to move it (the up arrow sets the height), or its ring to turn it. " +
-                "When it's done, a ground slab with a sloped edge gives the exact level ground.</size>");
+                RectTransform height = Kit.Row(content, 6f);
+                Kit.Label(height, "Height", 13f, width: 70f);
+                Kit.Button(height, "-1", () => p.SetAltitude(p.work.altitude - 1d), width: 40f);
+                Kit.Button(height, "-0.1", () => p.SetAltitude(p.work.altitude - 0.1d), width: 44f);
+                Kit.Label(height, bindings, () => (p.work.altitude - p.groundAtCenter).ToString("+0.0;-0.0") + " m", 13f, width: 64f);
+                Kit.Button(height, "+0.1", () => p.SetAltitude(p.work.altitude + 0.1d), width: 44f);
+                Kit.Button(height, "+1", () => p.SetAltitude(p.work.altitude + 1d), width: 40f);
+                Kit.Button(height, "Ground", () => p.SetAltitude(p.groundAtCenter), width: 64f);
 
-            GUILayout.BeginHorizontal();
-            if (GUILayout.Button(original != null ? "Change" : "Plan"))
-            {
-                Commit();
+                RectTransform gizmo = Kit.Row(content, 6f);
+                Kit.Label(gizmo, "Gizmo", 13f, width: 70f);
+                Kit.Button(gizmo, bindings, () => !p.rotateTool ? "<color=" + Kit.RichHex(Kit.Colors.Accent) + ">Move</color>" : "Move", () =>
+                {
+                    p.rotateTool = false;
+                    p.AttachGizmo();
+                }, width: 80f);
+                Kit.Button(gizmo, bindings, () => p.rotateTool ? "<color=" + Kit.RichHex(Kit.Colors.Accent) + ">Rotate</color>" : "Rotate", () =>
+                {
+                    p.rotateTool = true;
+                    p.AttachGizmo();
+                }, width: 80f);
+                Kit.Button(gizmo, "To vessel", () =>
+                {
+                    Vessel vessel = FlightGlobals.ActiveVessel;
+                    if (vessel == null)
+                    {
+                        return;
+                    }
+                    Ahead(vessel, 15d + p.work.length / 2d, out p.work.latitude, out p.work.longitude);
+                    p.work.heading = FlightGlobals.ship_heading;
+                    p.work.altitude = GroundHeight(p.body, p.work.latitude, p.work.longitude);
+                    p.PlacePivot();
+                    p.AttachGizmo();
+                    p.Changed();
+                }, width: 90f);
+
+                Kit.Label(content, bindings, () => "<color=#ff6050>Cut</color>: up to " + p.cutMax.ToString("0.0") + " m, " + p.cutVolume.ToString("N0") + " m³" +
+                    "     <color=#5090ff>Fill</color>: up to " + p.fillMax.ToString("0.0") + " m, " + p.fillVolume.ToString("N0") + " m³", 13f);
+                Kit.Label(content, bindings, () => "<color=#ff8040>Changed ground</color>: " + (2d * p.areaHalfLength).ToString("0") + " × " +
+                    (2d * p.areaHalfWidth).ToString("0") + " m. " + Muted("No vessels may stand there when the work is finished.") +
+                    (p.vesselsInArea.Count > 0 ? "\n<color=#ff8040>In it now: " + string.Join(", ", p.vesselsInArea.Select(v => v.vesselName)) + "</color>" : ""), 12f);
+                Kit.Label(content, bindings, () => "Work: " + p.work.HoursNeeded.ToString("0.#") + " engineer hours" +
+                    (p.original != null && p.original.workDone > 0d ? " (" + Math.Min(p.original.workDone, p.work.HoursNeeded).ToString("0.#") + " done)" : ""), 13f);
+                Kit.Label(content, Muted("Terrain detail level " + (p.body.pqsController?.maxLevel ?? 0) + ": map decals at least " +
+                    TerrainWork.MinDecalRadius(p.body).ToString("0") + " m radius. Drag the gizmo's arrows to move it (the up arrow sets the height), " +
+                    "or its ring to turn it. When it's done, a ground slab with a sloped edge gives the exact level ground."), 11f);
+
+                RectTransform buttons = Kit.Row(content, 8f);
+                Kit.Spacer(buttons);
+                Kit.Button(buttons, p.original != null ? "Change" : "Plan", () => p.Commit(), width: 100f, height: 32f);
+                Kit.Button(buttons, "Cancel", () => p.Close(), width: 100f, height: 32f);
             }
-            if (GUILayout.Button("Cancel"))
+
+            private void Stepper(Transform parent, string label, Func<string> value, Action down, Action up)
             {
-                Close();
+                TerrainPlanner p = planner;
+                RectTransform row = Kit.Row(parent, 6f);
+                Kit.Label(row, label, 13f, width: 70f);
+                Kit.Button(row, "-", () => { down(); p.work.width = Math.Min(p.work.width, p.work.length); p.Changed(); }, width: 32f);
+                Kit.Label(row, bindings, value, 13f, width: 70f);
+                Kit.Button(row, "+", () => { up(); p.work.width = Math.Min(p.work.width, p.work.length); p.Changed(); }, width: 32f);
             }
-            GUILayout.EndHorizontal();
-            GUI.DragWindow();
         }
 
-        private void Stepper(string label, string value, Action down, Action up)
-        {
-            GUILayout.BeginHorizontal();
-            GUILayout.Label(label, GUILayout.Width(70));
-            if (GUILayout.Button("–", GUILayout.Width(30)))
-            {
-                down();
-                Changed();
-            }
-            GUILayout.Label(value, GUILayout.Width(70));
-            if (GUILayout.Button("+", GUILayout.Width(30)))
-            {
-                up();
-                Changed();
-            }
-            GUILayout.EndHorizontal();
-        }
+        private PlannerWindow window;
 
         private void SetHeading(float heading)
         {
