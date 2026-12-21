@@ -47,6 +47,7 @@ LIGHTS = (0.65, 0.9, 1.0)          # unlit window bands
 WARM = (1.0, 0.82, 0.5)
 RED = (0.9, 0.15, 0.1)
 LAWN = (0.30, 0.52, 0.22)
+GROW = (0.95, 0.45, 0.95)           # grow lights
 
 # domes of the living buildings (domekit): on an M base (apothem 34.6 m, tunnel ports at 37.7 m)
 CORE_DOME_RADIUS = 26.0
@@ -98,30 +99,76 @@ def core():
     return s
 
 
+def apartment(s, name, c, angle, size, floors):
+    """a block of flats: panel walls, a window band over its floors, a metal roof edge"""
+    w, d = size
+    h = floors * 2.0 + 0.4
+    rot = math.degrees(angle)
+    s.add_part(name, WHITE, lambda bm: box(bm, (c[0], c[1], T + h / 2), (w, d, h), rot_z=rot), mat="Panels")
+    s.add_part(name + "_windows", WHITE, lambda bm: box(bm, (c[0], c[1], T + (h - 0.4) / 2), (w + 0.05, d + 0.05, h - 0.4), rot_z=rot),
+               collider=False, mat="Windows")
+    s.add_part(name + "_roof", GREY, lambda bm: box(bm, (c[0], c[1], T + h + 0.15), (w + 0.3, d + 0.3, 0.3), rot_z=rot), collider=False, mat="Metal")
+
+
+def tree(s, name, c, height, crown):
+    s.add_part(name + "_trunk", (0.45, 0.32, 0.2), lambda bm: cylinder(bm, (c[0], c[1], T + height / 2), 0.15, height, segments=6), collider=False)
+    s.add_part(name + "_crown", (0.75, 0.95, 0.7), lambda bm: dome(bm, (c[0], c[1], T + height - crown * 0.3), crown, segments=10),
+               collider=False, smooth=True, mat="Lawn")
+
+
 def habitat():
+    """homes for 8 colonists: a glass dome over a ring of blocks of flats around a small park"""
     s = start("Foothold_Habitat_M", "M")
-    s.add_part("drum", LIGHT, lambda bm: cylinder(bm, (0, 0, T + 1), 8, 2, segments=32))
-    s.add_part("dome", WHITE, lambda bm: dome(bm, (0, 0, T + 2), 8, segments=32), smooth=True)
-    s.add_part("band", WARM, lambda bm: cylinder(bm, (0, 0, T + 1.2), 8.05, 0.5, segments=32, caps=False), shader="KSP/Unlit", collider=False, smooth=True)
-    for i in range(3):
-        a = math.radians(120 * i + 30)
-        x, y = 16 * math.cos(a), 16 * math.sin(a)
-        s.add_part("drum%d" % i, LIGHT, lambda bm, x=x, y=y: cylinder(bm, (x, y, T + 0.75), 5, 1.5, segments=24))
-        s.add_part("dome%d" % i, WHITE, lambda bm, x=x, y=y: dome(bm, (x, y, T + 1.5), 5), smooth=True)
-        s.add_part("band%d" % i, WARM, lambda bm, x=x, y=y: cylinder(bm, (x, y, T + 0.9), 5.05, 0.4, segments=24, caps=False), shader="KSP/Unlit", collider=False, smooth=True)
-        s.add_part("tube%d" % i, GREY, lambda bm, a=a: cylinder(bm, (11.5 * math.cos(a), 11.5 * math.sin(a), T + 1.6), 1.4, 7, segments=12, axis='X', rot_z=math.degrees(a)), smooth=True)
+    domekit.add_dome(s, CORE_DOME_RADIUS, CORE_DOME_HEIGHT)
+    # six blocks of flats, every other one a floor higher, facing the park
+    for i in range(6):
+        a = math.radians(60 * i + 30)
+        c = (15.0 * math.cos(a), 15.0 * math.sin(a))
+        apartment(s, "flats%d" % i, c, a + math.pi / 2, (8.0, 5.0), 3 if i % 2 else 2)
+    # the park: lawn, paths and trees, lamp posts
+    s.add_part("park", (1, 1, 1), lambda bm: domekit.disc(bm, 9.0, T + 0.05), collider=False, mat="Lawn")
+    s.add_part("path", (0.85, 0.85, 0.82), lambda bm: domekit.disc(bm, 10.5, T + 0.04, inner=9.0), collider=False, mat="Concrete")
+    s.add_part("fountain", (0.9, 0.9, 0.88), lambda bm: cylinder(bm, (0, 0, T + 0.35), 2.2, 0.7, segments=24), mat="Concrete")
+    s.add_part("water", (0.25, 0.45, 0.65), lambda bm: domekit.disc(bm, 1.9, T + 0.72, segments=24), collider=False, gloss=0.95)
+    for i in range(5):
+        a = math.radians(72 * i + 10)
+        tree(s, "tree%d" % i, (5.5 * math.cos(a), 5.5 * math.sin(a)), 4.5 + (i % 2), 1.8)
+    for i in range(6):
+        a = math.radians(60 * i)
+        c = (10.0 * math.cos(a), 10.0 * math.sin(a))
+        s.add_part("lamp%d" % i, GREY, lambda bm, c=c: cylinder(bm, (c[0], c[1], T + 2), 0.08, 4, segments=6), collider=False)
+        s.add_part("lamp%d_light" % i, WARM, lambda bm, c=c: box(bm, (c[0], c[1], T + 4.1), (0.35, 0.35, 0.2)), shader="KSP/Unlit", collider=False)
     return s
 
 
 def greenhouse():
+    """food for 16 colonists: a glass dome over rows of planting beds under grow lights, with a water tank"""
     s = start("Foothold_Greenhouse_M", "M")
-    for i, y in enumerate((-6.0, 6.0)):
-        s.add_part("hall%d" % i, (0.55, 0.82, 0.50), lambda bm, y=y: vault(bm, (0, y, T), 4.5, 26, axis='X'), smooth=True)
-        for k in range(7):
-            x = -12 + 4 * k
-            s.add_part("rib%d_%d" % (i, k), LIGHT, lambda bm, x=x, y=y: cylinder(bm, (x, y, T), 4.6, 0.3, segments=24, axis='X', caps=False), collider=False, smooth=True)
-    s.add_part("pumphouse", LIGHT, lambda bm: box(bm, (16.5, 0, T + 2), (5, 6, 4)))
-    s.add_part("tank", WHITE, lambda bm: cylinder(bm, (-16.5, 0, T + 3), 2.2, 6, segments=20), smooth=True)
+    domekit.add_dome(s, CORE_DOME_RADIUS, CORE_DOME_HEIGHT)
+    inner = CORE_DOME_RADIUS - 3.0
+    crops = [(0.55, 0.85, 0.35), (0.75, 0.85, 0.30), (0.40, 0.75, 0.35), (0.85, 0.80, 0.35)]
+    row = 0
+    for k in range(-6, 7):
+        y = k * 3.4
+        if abs(y) < 4.0:
+            continue                 # the walk through the middle
+        half = math.sqrt(max(0.0, inner ** 2 - y ** 2)) - 1.0
+        if half < 3.0:
+            continue
+        crop = crops[row % len(crops)]
+        row += 1
+        s.add_part("bed%02d" % row, (0.85, 0.85, 0.85), lambda bm, y=y, half=half: box(bm, (0, y, T + 0.45), (2 * half, 2.0, 0.9)), mat="Concrete")
+        s.add_part("crop%02d" % row, crop, lambda bm, y=y, half=half: box(bm, (0, y, T + 1.15), (2 * half - 0.4, 1.6, 0.5)), collider=False, mat="Lawn")
+        # grow lights above the bed, on two posts
+        s.add_part("light%02d" % row, GROW, lambda bm, y=y, half=half: box(bm, (0, y, T + 3.2), (2 * half - 1.0, 0.3, 0.12)), shader="KSP/Unlit", collider=False)
+        for x in (-half + 1.0, half - 1.0):
+            s.add_part("post%02d_%d" % (row, x > 0), GREY, lambda bm, x=x, y=y: cylinder(bm, (x, y, T + 1.7), 0.06, 3.0, segments=6), collider=False)
+    # the walk, the water tank and the pump house in the middle
+    s.add_part("walk", (0.9, 0.9, 0.88), lambda bm: box(bm, (0, 0, T + 0.05), (2 * inner, 4.0, 0.1)), collider=False, mat="Grating")
+    s.add_part("tank", WHITE, lambda bm: cylinder(bm, (-4.5, 0, T + 3.0), 1.8, 6.0, segments=20), smooth=True, mat="Metal")
+    s.add_part("tank_top", WHITE, lambda bm: dome(bm, (-4.5, 0, T + 6.0), 1.8, segments=20), smooth=True, mat="Metal")
+    s.add_part("pumps", LIGHT, lambda bm: box(bm, (3.5, 0, T + 1.5), (4.0, 3.0, 3.0)), mat="Panels")
+    s.add_part("pipe", GREY, lambda bm: cylinder(bm, (-0.5, 0, T + 2.2), 0.3, 6.0, segments=10, axis='X'), collider=False, smooth=True, mat="Metal")
     return s
 
 
@@ -210,12 +257,12 @@ def fueldepot():
 
 
 # the buildings with their real model (the others are still placeholders)
-REAL = {"Core"}
+REAL = {"Core", "Habitat", "Greenhouse"}
 
 BUILDINGS = [
     ("Core", core, "Colony Core", "The colony's heart: a glass dome over a plaza with the command tower and offices, with an airlock at every spot a tunnel can dock."),
-    ("Habitat", habitat, "Habitat", "A placeholder habitat: a large dome and three small ones, joined by tubes."),
-    ("Greenhouse", greenhouse, "Greenhouse", "A placeholder greenhouse: two vaulted halls and a pump house."),
+    ("Habitat", habitat, "Habitat", "Homes for colonists: a glass dome over blocks of flats around a small park, with an airlock at every spot a tunnel can dock."),
+    ("Greenhouse", greenhouse, "Greenhouse", "Food for the colony: a glass dome over planting beds under grow lights, with a water tank, and an airlock at every spot a tunnel can dock."),
     ("Mine", mine, "Mine", "A placeholder mine: headframe, conveyor, hopper and an ore heap."),
     ("Refinery", refinery, "Refinery", "A placeholder refinery: tanks, a process hall and a chimney."),
     ("Workshop", workshop, "Construction Workshop", "A placeholder construction workshop: a large hangar, offices and a gantry crane."),
