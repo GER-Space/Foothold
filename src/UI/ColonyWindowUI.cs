@@ -106,7 +106,7 @@ namespace Foothold
             new ListView<string>(page, b, () => ColonyTexts.Alerts(colony), a => a, (row, alert, rb) =>
             {
                 RectTransform r = Kit.PanelRow(row);
-                Kit.Label(r, "●", 12f, Kit.Colors.Warn, width: 12f);
+                Kit.Label(r, "!", 14f, Kit.Colors.Warn, bold: true, width: 12f);
                 Kit.Label(r, alert, 13f, flex: true);
             }, "Nothing: the colony runs.");
 
@@ -196,7 +196,7 @@ namespace Foothold
         {
             RectTransform picker = Kit.Row(page, 8f);
             Kit.Label(picker, "Load and unload with:", 12f, Kit.Colors.Muted);
-            Kit.Button(picker, b, () => TransferVessel() != null ? TransferVessel().vesselName + "  ▸" : "no vessel here", () =>
+            Kit.Button(picker, b, () => TransferVessel() != null ? TransferVessel().vesselName + "  >" : "no vessel here", () =>
             {
                 List<Vessel> vessels = TransferVessels();
                 if (vessels.Count > 1)
