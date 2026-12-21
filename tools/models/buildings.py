@@ -294,16 +294,30 @@ def mine():
     s.add_part("winder_drum", DARK, lambda bm: cylinder(bm, (wx, wy + 4.3, T + 4.6), 0.9, 2.6, segments=16, axis='X'), collider=False)
     for u in (-1, 1):
         s.add_part("strut%+d" % u, RUST, lambda bm, u=u: beam(bm, (sx + 3.0 * u, sy - 12.0, T + 0.5), (sx + head * u, sy - head, T + top * 0.8), 0.5), mat="Metal")
-    # conveyor from the headframe up to the ore bin, on two trestles
+    # the ore bunker: an open steel box on four legs, ore heaped in it, a hopper below it over the truck bay
     bx, by = 13.0, 9.0
-    a, b = (sx + 2.5, sy + 1.0, T + 12.0), (bx - 2.5, by - 0.4, T + 15.5)
-    gallery(s, "conveyor", a, b)
-    # the ore bin on four legs, its funnel above the truck bay
+    floor, wall, half = 9.0, 4.0, 4.0
     for u, v in corners:
-        s.add_part("binleg%+d%+d" % (u, v), RUST, lambda bm, u=u, v=v: beam(bm, (bx + 2.6 * u, by + 2.6 * v, T), (bx + 2.6 * u, by + 2.6 * v, T + 9.0), 0.45), mat="Metal")
-    s.add_part("bin", SHEET, lambda bm: cylinder(bm, (bx, by, T + 12.0), 3.8, 6.0, segments=24), smooth=True, mat="Corrugated")
-    s.add_part("bin_roof", ROOF, lambda bm: cylinder(bm, (bx, by, T + 15.6), 3.9, 1.2, segments=24, radius2=0.8), smooth=True, mat="Metal")
-    s.add_part("funnel", STEEL, lambda bm: cylinder(bm, (bx, by, T + 8.0), 0.8, 2.0, segments=24, radius2=3.8), smooth=True, mat="Metal")
+        s.add_part("binleg%+d%+d" % (u, v), RUST, lambda bm, u=u, v=v: beam(bm, (bx + 3.6 * u, by + 3.6 * v, T), (bx + 3.6 * u, by + 3.6 * v, T + floor + 0.5), 0.45), mat="Metal")
+    for k, (dx, dy, w, d) in enumerate(((half, 0, 0.3, 2 * half), (-half, 0, 0.3, 2 * half), (0, half, 2 * half, 0.3), (0, -half, 2 * half, 0.3))):
+        s.add_part("binwall%d" % k, SHEET, lambda bm, dx=dx, dy=dy, w=w, d=d: box(bm, (bx + dx, by + dy, T + floor + wall / 2), (w, d, wall)), mat="Corrugated")
+        s.add_part("binrim%d" % k, RUST, lambda bm, dx=dx, dy=dy, w=w, d=d: box(bm, (bx + dx, by + dy, T + floor + wall + 0.1), (w + 0.2 if w < 1 else w + 0.5, d + 0.2 if d < 1 else d + 0.5, 0.2)), collider=False, mat="Metal")
+    s.add_part("binfloor", STEEL, lambda bm: box(bm, (bx, by, T + floor), (2 * half, 2 * half, 0.3)), mat="Metal")
+    s.add_part("ore_fill", (0.62, 0.52, 0.44), lambda bm: box(bm, (bx, by, T + floor + 1.4), (2 * half - 0.4, 2 * half - 0.4, 2.6)), collider=False, mat="Soil")
+    s.add_part("ore_mound", (0.62, 0.52, 0.44), lambda bm: cylinder(bm, (bx - 0.8, by - 0.4, T + floor + 3.3), 3.2, 1.4, segments=16, radius2=0.4), collider=False, smooth=True, mat="Soil")
+    s.add_part("funnel", STEEL, lambda bm: cylinder(bm, (bx, by, T + floor - 1.25), 0.7, 2.5, segments=4, rot_z=45, radius2=half * 1.41), mat="Metal")
+    # the belt: open, climbing from the tipple at the headframe to the bunker's rim, on trestles; ore on the belt
+    a, b = (sx + 3.6, sy + 1.0, T + 6.0), (bx - half + 1.2, by - 0.6, T + floor + wall + 1.0)
+    s.add_part("belt_frame", RUST, lambda bm: beam(bm, a, b, 1.6, 0.45), mat="Metal")
+    up = (0.0, 0.0, 0.3)
+    s.add_part("belt", DARK, lambda bm: beam(bm, tuple(a[j] + up[j] for j in range(3)), tuple(b[j] + up[j] for j in range(3)), 1.2, 0.08), collider=False)
+    s.add_part("belt_ore", (0.62, 0.52, 0.44), lambda bm: beam(bm, tuple(a[j] + up[j] + (0.1 if j == 2 else 0) for j in range(3)), tuple(b[j] + up[j] + (0.1 if j == 2 else 0) for j in range(3)), 0.7, 0.12), collider=False, mat="Soil")
+    for t in (0.3, 0.62):
+        p = tuple(a[j] + (b[j] - a[j]) * t for j in range(3))
+        for side in (-0.7, 0.7):
+            s.add_part("trestle%d%+d" % (int(t * 100), int(side * 10)), RUST, lambda bm, p=p, side=side: beam(bm, (p[0] - side * 0.1, p[1] + side, T), (p[0], p[1] + side, p[2] - 0.2), 0.3), collider=False, mat="Metal")
+    s.add_part("drive", SHEET_BLUE, lambda bm: box(bm, (b[0] + 0.6, b[1], b[2] + 0.2), (1.6, 2.2, 1.4)), collider=False, mat="Corrugated")
+    s.add_part("tipple", STEEL, lambda bm: beam(bm, (sx + 1.2, sy + 1.0, T + 8.0), (a[0] + 0.4, a[1], a[2] + 0.8), 1.4, 0.5), collider=False, mat="Metal")
     s.add_part("bay", (1, 1, 1), lambda bm: box(bm, (bx, by, T + 0.03), (8.0, 8.0, 0.06)), collider=False, mat="Hazard")
     s.add_part("bay_inner", (0.3, 0.3, 0.32), lambda bm: box(bm, (bx, by, T + 0.05), (6.4, 6.4, 0.06)), collider=False, mat="Concrete")
     # the spoil heap and the site office with its windows
@@ -423,7 +437,7 @@ BUILDINGS = [
     ("Core", core, "Colony Core", "The colony's heart: a glass dome over a plaza with the command tower and offices, with an airlock at every spot a tunnel can dock."),
     ("Habitat", habitat, "Habitat", "Homes for colonists: a glass dome over blocks of flats around a small park, with an airlock at every spot a tunnel can dock."),
     ("Greenhouse", greenhouse, "Greenhouse", "Food for the colony: a glass dome over planting beds under grow lights, with a water tank, and an airlock at every spot a tunnel can dock."),
-    ("Mine", mine, "Mine", "Ore from below: a steel headframe over the shaft with its winder house, a conveyor up to the ore bin over the truck bay, the spoil heap and a site office."),
+    ("Mine", mine, "Mine", "Ore from below: a steel headframe over the shaft with its winder house, an open belt up to the open ore bunker over the truck bay, the spoil heap and a site office."),
     ("Refinery", refinery, "Refinery", "Ore into metal and fuel: the smelting hall with its glowing furnace door and stack, a tank farm with a catwalk, a pipe rack and the ore hopper."),
     ("Workshop", workshop, "Construction Workshop", "A placeholder construction workshop: a large hangar, offices and a gantry crane."),
     ("Warehouse", warehouse, "Warehouse", "A placeholder warehouse: a long hall with roller doors and stacked containers."),
