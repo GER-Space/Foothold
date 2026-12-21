@@ -3,7 +3,8 @@
 # Foothold build script for Git Bash on Windows
 #
 # Builds src/Foothold.csproj with MSBuild (Visual Studio) and copies the repository's GameData folder into the
-# KSP GameData folder, overwriting the files there (nothing is deleted in KSP). With --branch it first fetches a remote
+# KSP GameData folder. GameData/Foothold in KSP is replaced as a whole (its PluginData is kept), so files that were
+# moved or removed in the repository don't linger there. With --branch it first fetches a remote
 # branch, switches to it and brings it up to date.
 #
 # Usage (from anywhere):
@@ -258,6 +259,21 @@ if [[ $no_build -eq 0 ]]; then
 fi
 
 [[ -f "$repo/GameData/$project/Plugins/$project.dll" ]] || fail "$project.dll not built yet. Run without --no-build."
+
+# replace GameData/Foothold in KSP as a whole, so moved or removed files (old statics with the same names) don't stay
+target="$ksp_root/GameData/$project"
+if [[ -d "$target" ]]; then
+    keep=""
+    if [[ -d "$target/PluginData" ]]; then
+        keep="$(mktemp -d)"
+        mv "$target/PluginData" "$keep/" || fail "Could not keep $target/PluginData."
+    fi
+    info "Removing the old $target ..."
+    rm -rf "$target" || fail "Could not remove $target."
+    if [[ -n "$keep" ]]; then
+        mkdir -p "$target" && mv "$keep/PluginData" "$target/" && rmdir "$keep" || fail "Could not restore PluginData (it is in $keep)."
+    fi
+fi
 
 info "Copying $repo/GameData -> $ksp_root/GameData ..."
 cp -rf --preserve=timestamps "$repo/GameData/." "$ksp_root/GameData/" || fail "Copying failed."
