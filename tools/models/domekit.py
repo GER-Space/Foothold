@@ -11,11 +11,11 @@ Shared by buildings.py (Colony Core, Habitat, Greenhouse).
 """
 import math
 
-import bmesh
 import numpy as np
-from mathutils import Matrix, Vector
+from mathutils import Vector
 
 import foothold_static as fs
+import scifi as sf
 
 T = fs.TOP
 
@@ -23,13 +23,8 @@ T = fs.TOP
 TUBE_HALF_WIDTH = 2.6
 TUBE_WALL = 1.0
 
-FRAME = (0.95, 0.95, 0.96)
-WHITE_TINT = (1.0, 1.0, 1.0)
 GLASS = (0.62, 0.80, 0.95, 0.22)
-RING = (0.55, 0.55, 0.53)
-TUBE = (0.92, 0.92, 0.90)
-DOOR = (0.40, 0.41, 0.43)
-LIGHTS = (0.65, 0.9, 1.0)
+LIGHTS = sf.LED
 GLASS_SHADER = "KSP/Alpha/Translucent Specular"     # KK/PBR/Transparent for statics (foothold_static.material)
 
 
@@ -99,66 +94,95 @@ def straight_tube(bm, a, b, prof, z0=T):
     bm.faces.new(rb)
 
 
-def dome_shell(bm, radius, height, z0, subdivisions=3):
-    """a geodesic dome: the upper half of an icosphere (radius around, height up) standing on z0, cut flat at its foot"""
-    new = bmesh.ops.create_icosphere(bm, subdivisions=subdivisions, radius=1.0)
-    verts = new["verts"]
-    # turn it so a vertex is at the top and the cut runs between rings, then cut at the equator
-    geom = verts[:] + list({e for v in verts for e in v.link_edges}) + list({f for v in verts for f in v.link_faces})
-    bmesh.ops.bisect_plane(bm, geom=geom, plane_co=(0, 0, 0), plane_no=(0, 0, 1), clear_inner=True)
-    for v in bm.verts:
-        v.co = Vector((v.co.x * radius, v.co.y * radius, z0 + max(0.0, v.co.z) * height))
-    bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=radius * 0.04)
+# the dome's lattice: rings of points at these elevations (degrees), every other ring turned by half a step
+ELEVATIONS = (0.0, 13.0, 26.0, 39.0, 52.0, 65.0, 78.0)
+AROUND = 24
 
 
-def dome_frame(bm, radius, height, z0, thickness=0.3, subdivisions=3):
-    """the dome's frame: its triangle lattice as thin beams (bmesh wireframe of the shell, a bit outside the glass)"""
-    dome_shell(bm, radius + 0.05, height + 0.05, z0, subdivisions)
-    # the cut at the foot leaves slivers: merge their short edges, or the wireframe spikes out of them
-    bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=radius * 0.04)
-    bmesh.ops.dissolve_degenerate(bm, edges=bm.edges[:], dist=radius * 0.01)
-    bmesh.ops.wireframe(bm, faces=bm.faces[:], thickness=thickness, offset=0.0, use_replace=True, use_boundary=True,
-                        use_even_offset=False, use_relative_offset=False)
+def lattice(radius, height, z0):
+    rings = []
+    for k, e in enumerate(ELEVATIONS):
+        r, z = radius * math.cos(math.radians(e)), z0 + height * math.sin(math.radians(e))
+        rings.append([Vector((r * math.cos(math.radians((j + 0.5 * (k % 2)) * 360 / AROUND)), r * math.sin(math.radians((j + 0.5 * (k % 2)) * 360 / AROUND)), z))
+                      for j in range(AROUND)])
+    return rings
 
 
-def ring_wall(bm, radius, z0, height, width=0.8, segments=48):
-    """the low wall the dome stands on"""
-    outer = bmesh.ops.create_cone(bm, cap_ends=False, segments=segments, radius1=radius + width / 2, radius2=radius + width / 2,
-                                  depth=height, matrix=Matrix.Translation((0, 0, z0 + height / 2)))
-    inner = bmesh.ops.create_cone(bm, cap_ends=False, segments=segments, radius1=radius - width / 2, radius2=radius - width / 2,
-                                  depth=height, matrix=Matrix.Translation((0, 0, z0 + height / 2)))
-    inner_verts = set(inner["verts"])
-    bmesh.ops.reverse_faces(bm, faces=[f for f in bm.faces if all(v in inner_verts for v in f.verts)])
-    # tops: one quad strip between the two top rings
-    top_o = sorted([v for v in outer["verts"] if v.co.z > z0 + height / 2], key=lambda v: math.atan2(v.co.y, v.co.x))
-    top_i = sorted([v for v in inner["verts"] if v.co.z > z0 + height / 2], key=lambda v: math.atan2(v.co.y, v.co.x))
-    for j in range(segments):
-        k = (j + 1) % segments
-        bm.faces.new((top_o[j], top_o[k], top_i[k], top_i[j]))
+def _triangles(k, j):
+    """the two panes above point j of ring k: indices (ring, point)"""
+    n = (j + 1) % AROUND
+    if k % 2 == 0:
+        return ((k, j), (k, n), (k + 1, j)), ((k, n), (k + 1, n), (k + 1, j))
+    return ((k, j), (k, n), (k + 1, n)), ((k, j), (k + 1, n), (k + 1, j))
 
 
-def disc(bm, radius, z, segments=48, inner=0.0):
-    """a flat disc (or ring with inner > 0) at height z"""
-    if inner <= 0:
-        bmesh.ops.create_circle(bm, cap_ends=True, segments=segments, radius=radius, matrix=Matrix.Translation((0, 0, z)))
-        return
-    o = [bm.verts.new((radius * math.cos(2 * math.pi * j / segments), radius * math.sin(2 * math.pi * j / segments), z)) for j in range(segments)]
-    i = [bm.verts.new((inner * math.cos(2 * math.pi * j / segments), inner * math.sin(2 * math.pi * j / segments), z)) for j in range(segments)]
-    for j in range(segments):
-        k = (j + 1) % segments
-        bm.faces.new((i[j], o[j], o[k], i[k]))
+def dome_shell(bm, radius, height, z0):
+    """the glass: triangles between the rings and a flat pane in the crown"""
+    rings = [[bm.verts.new(p) for p in ring] for ring in lattice(radius, height, z0)]
+    for k in range(len(rings) - 1):
+        for j in range(AROUND):
+            for tri in _triangles(k, j):
+                bm.faces.new([rings[r][i] for r, i in tri])
+    top = bm.verts.new((0, 0, z0 + height))
+    for j in range(AROUND):
+        bm.faces.new((rings[-1][j], rings[-1][(j + 1) % AROUND], top))
+
+
+def dome_struts(bm, radius, height, z0, thickness=0.1):
+    """a thin bar along every edge of the panes"""
+    rings = lattice(radius + 0.05, height + 0.05, z0)
+    done = set()
+    for k in range(len(rings) - 1):
+        for j in range(AROUND):
+            for tri in _triangles(k, j):
+                for p, q in zip(tri, tri[1:] + tri[:1]):
+                    key = tuple(sorted((p, q)))
+                    if key not in done:
+                        done.add(key)
+                        sf.tube(bm, [rings[p[0]][p[1]], rings[q[0]][q[1]]], thickness, 4, caps=False)
+
+
+def dome_rib(bm, radius, height, z0, angle, width=0.7, depth=0.55):
+    """a structural rib from the ring wall to the crown, just outside the glass, narrowing upwards"""
+    a = math.radians(angle)
+    side = Vector((-math.sin(a), math.cos(a), 0))
+    rings = []
+    for k in range(13):
+        e = math.radians(ELEVATIONS[-1] * k / 12)
+        out = Vector((math.cos(a) * math.cos(e) / radius, math.sin(a) * math.cos(e) / radius, math.sin(e) / height)).normalized()
+        p = Vector((radius * math.cos(e) * math.cos(a), radius * math.cos(e) * math.sin(a), z0 + height * math.sin(e))) + out * 0.12
+        w = width / 2 * (1 - 0.45 * k / 12)
+        rings.append([p - side * w, p + side * w, p + side * w * 0.6 + out * depth, p - side * w * 0.6 + out * depth])
+    sf.loft(bm, rings)
 
 
 # ---------------------------------------------------------------- the dome
 
-def add_dome(s, radius, height, wall=1.2):
-    """ring wall, glass, frame and the airlocks to every tunnel port of the base. Two ports close together (on both
-    sides of a corner of the base) share an entrance pod with one passage into the dome; a port on its own gets a
-    straight airlock. Returns the floor height inside."""
+def add_dome(s, radius, height, accent, wall=1.2, glass=GLASS):
+    """ring wall, glass, frame and the airlocks to every tunnel port of the base, in the building's accent colour. Two
+    ports close together (on both sides of a corner of the base) share an entrance pod with one passage into the dome;
+    a port on its own gets a straight airlock. Returns the floor height inside."""
     z0 = T + wall
-    s.add_part("dome_wall", WHITE_TINT, lambda bm: ring_wall(bm, radius, T, wall), collider=False, mat="Concrete")
-    s.add_part("dome_glass", GLASS, lambda bm: dome_shell(bm, radius, height, z0), shader=GLASS_SHADER)
-    s.add_part("dome_frame", FRAME, lambda bm: dome_frame(bm, radius, height, z0), collider=False, mat="Metal")
+    o = (0, 0)
+    s.add_part("dome_wall", sf.HULL, lambda bm: sf.lathe(bm, (0, 0, T), [(radius + 1.7, 0), (radius + 1.1, 1.1), (radius + 0.5, 1.45), (radius - 0.5, 1.45), (radius - 0.5, 0)], 48),
+               collider=False, mat="Hull", around=o)
+    s.add_part("dome_wall_band", accent, lambda bm: sf.lathe(bm, (0, 0, T), [(radius + 1.62, 0.42), (radius + 1.44, 0.8), (radius + 1.0, 0.8), (radius + 1.0, 0.42)], 48, closed=True), collider=False, mat="Hull", around=o)
+    s.add_part("dome_wall_light", LIGHTS, lambda bm: sf.lathe(bm, (0, 0, T), sf.ring_profile(radius + 0.75, radius + 1.0, 1.3, 1.52), 48, closed=True), shader="KSP/Unlit", collider=False)
+    s.add_part("dome_glass", glass, lambda bm: dome_shell(bm, radius, height, z0), shader=GLASS_SHADER)
+    s.add_part("dome_struts", sf.HULL_GREY, lambda bm: dome_struts(bm, radius, height, z0), collider=False, mat=None, gloss=0.5)
+    for k in range(12):
+        s.add_part("dome_rib%d" % k, sf.HULL, lambda bm, k=k: dome_rib(bm, radius, height, z0, 30 * k, 0.9 if k % 2 else 0.6), collider=False, mat="Hull")
+        if k % 2:
+            a = math.radians(30 * k)
+            foot = Vector((math.cos(a), math.sin(a), 0))
+            s.add_part("dome_foot%d" % k, accent, lambda bm, foot=foot: sf.taper(bm, foot * (radius + 1.9) + Vector((0, 0, T)), foot * (radius + 0.4) + Vector((0, 0, T + 3.4)), (2.2, 1.6), (1.1, 0.9), (-foot.y, foot.x, 0)),
+                       mat="Hull", collider=False)
+    # the crown: a ring that takes the ribs, lit from below
+    e = math.radians(ELEVATIONS[-1])
+    cr, cz = radius * math.cos(e), z0 + height * math.sin(e)
+    s.add_part("crown", sf.HULL, lambda bm: sf.lathe(bm, (0, 0, cz), sf.ring_profile(cr - 0.7, cr + 0.7, -0.25, 0.75, 0.25), 24, closed=True), collider=False, mat="Hull")
+    s.add_part("crown_band", accent, lambda bm: sf.lathe(bm, (0, 0, cz), sf.ring_profile(cr + 0.3, cr + 0.85, 0.1, 0.4), 24, closed=True), collider=False, mat="Hull")
+    s.add_part("crown_light", LIGHTS, lambda bm: sf.lathe(bm, (0, 0, cz), sf.ring_profile(cr - 0.4, cr + 0.4, -0.45, -0.2), 24, closed=True), shader="KSP/Unlit", collider=False)
     all_ports = ports(s.side)
     used = set()
     k = 0
@@ -168,7 +192,7 @@ def add_dome(s, radius, height, wall=1.2):
         partner = next((j for j, (q, m) in enumerate(all_ports) if j != i and j not in used and np.linalg.norm(q - p) < 15.0), None)
         if partner is None:
             # alone (the middle of a side): straight in, square to the edge and towards the center
-            _airlock(s, k, p, n, _enter(p, -n, radius - 1.5))
+            _airlock(s, k, p, n, _enter(p, -n, radius - 1.5), accent)
             used.add(i)
             k += 1
             continue
@@ -179,32 +203,35 @@ def add_dome(s, radius, height, wall=1.2):
         towards = mid / np.linalg.norm(mid)
         pod = towards * (np.linalg.norm(mid) - POD_RADIUS - 1.0)
         for port, normal in ((p, n), (q, m)):
-            _airlock(s, k, port, normal, port - normal * (np.dot(port - pod, normal)))
+            _airlock(s, k, port, normal, port - normal * (np.dot(port - pod, normal)), accent)
             k += 1
-        s.add_part("pod%d" % (k // 2), TUBE, lambda bm, c=pod: fs.cylinder(bm, (c[0], c[1], T + POD_WALL / 2), POD_RADIUS, POD_WALL, segments=20), mat="Panels")
-        s.add_part("pod%d_roof" % (k // 2), TUBE, lambda bm, c=pod: fs.dome(bm, (c[0], c[1], T + POD_WALL), POD_RADIUS, segments=20), smooth=True, mat="Panels")
-        s.add_part("pod%d_band" % (k // 2), LIGHTS, lambda bm, c=pod: fs.cylinder(bm, (c[0], c[1], T + POD_WALL - 0.4), POD_RADIUS + 0.12, 0.3, segments=20, caps=False),
-                   shader="KSP/Unlit", collider=False, smooth=True)
+        name = "pod%d" % (k // 2)
+        start = math.degrees(math.atan2(towards[1], towards[0])) + 22.5
+        c = (pod[0], pod[1], T)
+
+        def turned(part, color, profile, closed=False, **kw):
+            s.add_part(name + part, color, lambda bm: sf.lathe(bm, c, profile, 8, start=start, closed=closed), **kw)
+        turned("", sf.HULL, [(0, 0), (4.3, 0), (4.7, 1.5), (4.7, 3.3), (3.5, 4.7), (0, 4.7)], mat="Hull")
+        turned("_band", accent, sf.ring_profile(4.3, 4.85, 3.0, 3.45, 0.08), True, mat="Hull", collider=False)
+        turned("_light", LIGHTS, sf.ring_profile(4.3, 4.82, 2.72, 2.9), True, shader="KSP/Unlit", collider=False)
+        turned("_hatch", sf.MECH_DARK, [(2.6, 4.5), (2.6, 4.95), (2.2, 5.15), (0, 5.15)], mat="Mech", collider=False)
+        turned("_window", (1, 1, 1), [(1.7, 5.0), (1.5, 5.6), (0, 5.8)], mat="Glazing", collider=False)
         inside = towards * (radius - 1.5)
-        s.add_part("passage%d" % (k // 2), TUBE, lambda bm, a=pod, b=inside: straight_tube(bm, a, b, tube_profile()), mat="Panels")
+        s.add_part("passage%d" % (k // 2), sf.HULL, lambda bm, a=pod, b=inside: straight_tube(bm, a, b, tube_profile()), mat="Hull")
     return z0
 
 
 POD_RADIUS = 4.2
-POD_WALL = 3.2
 
 
-def _airlock(s, k, port, normal, inner_end):
-    """a tube with the tunnel's cross-section from inner_end out to the port, with a door frame and a lamp there"""
+def _airlock(s, k, port, normal, inner_end, accent):
+    """a tube with the tunnel's cross-section from inner_end out to the port: a heavy dark frame there with an arch of
+    light, a ring in the accent colour behind it"""
     # the tube ends inside the door frame: its end cap on the frame's would flicker (z-fighting)
-    inner_port = port - normal * 0.3
-    s.add_part("airlock%02d" % k, TUBE, lambda bm, a=inner_end, b=inner_port: straight_tube(bm, a, b, tube_profile()), mat="Panels")
-    outer = port - normal * 0.6
-    s.add_part("airlock%02d_frame" % k, DOOR, lambda bm, a=outer, b=port: straight_tube(bm, a, b, tube_profile(1.12)), collider=False, mat="Metal")
-    lamp = port - normal * 0.3
-    s.add_part("airlock%02d_lamp" % k, LIGHTS,
-               lambda bm, c=lamp: fs.box(bm, (c[0], c[1], T + TUBE_WALL * 1.12 + TUBE_HALF_WIDTH * 1.12 + 0.15), (0.5, 0.5, 0.25)),
-               shader="KSP/Unlit", collider=False)
+    s.add_part("airlock%02d" % k, sf.HULL, lambda bm, a=inner_end, b=port - normal * 0.3: straight_tube(bm, a, b, tube_profile()), mat="Hull")
+    for part, color, lo, hi, scale, kw in (("frame", sf.MECH_DARK, 0.9, 0.0, 1.13, dict(mat="Mech")), ("ring", accent, 1.7, 0.95, 1.08, dict(mat="Hull")),
+                                           ("light", LIGHTS, 0.62, 0.38, 1.17, dict(shader="KSP/Unlit"))):
+        s.add_part("airlock%02d_%s" % (k, part), color, lambda bm, lo=lo, hi=hi, scale=scale: straight_tube(bm, port - normal * lo, port - normal * hi, tube_profile(scale)), collider=False, **kw)
 
 
 def _enter(p, d, r):

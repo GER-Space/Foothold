@@ -13,14 +13,18 @@ Statics, next to the models: KSP finds a model's textures in its own folder.
 The previews (Blender) use the colour and normal maps and the set's typical metal and smoothness.
 """
 
-# name: tile (m), preview metal, preview smoothness, glow colour (or None)
+# name: tile (m), preview metal, preview smoothness, glow colour (or None), size of the maps (px, default SIZE)
+# Little metal on purpose: a metallic surface only shows what it reflects, and KSP has next to nothing to reflect but a
+# dark blue sky, so 0.9 metal came out as dark slate in the game.
 MATERIALS = {
+    "Hull": dict(tile=8.0, metal=0.05, smooth=0.55, glow=None, size=1024),        # white composite plating
+    "Mech": dict(tile=4.0, metal=0.25, smooth=0.45, glow=None),                   # dark machinery: small plates, slots
+    "Glazing": dict(tile=8.0, metal=0.1, smooth=0.92, glow=(1.0, 0.86, 0.62)),    # ribbon of dark glass, some panes lit
+    "Louver": dict(tile=2.0, metal=0.25, smooth=0.4, glow=None),                  # radiator fins, vents
+    "Solar": dict(tile=4.0, metal=0.2, smooth=0.85, glow=None),                   # solar cells
     "Concrete": dict(tile=4.0, metal=0.0, smooth=0.25, glow=None),
-    "Panels": dict(tile=4.0, metal=0.1, smooth=0.55, glow=None),
-    "Corrugated": dict(tile=2.0, metal=0.5, smooth=0.45, glow=None),
-    "Metal": dict(tile=2.0, metal=0.9, smooth=0.6, glow=None),
-    "Grating": dict(tile=1.0, metal=0.8, smooth=0.4, glow=None),
-    "Windows": dict(tile=4.0, metal=0.2, smooth=0.8, glow=(1.0, 0.82, 0.55)),
+    "Metal": dict(tile=2.0, metal=0.35, smooth=0.55, glow=None),
+    "Grating": dict(tile=1.0, metal=0.3, smooth=0.4, glow=None),
     "Hazard": dict(tile=2.0, metal=0.0, smooth=0.4, glow=None),
     "Lawn": dict(tile=4.0, metal=0.0, smooth=0.15, glow=None),
     "Soil": dict(tile=4.0, metal=0.0, smooth=0.1, glow=None),

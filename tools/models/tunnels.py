@@ -21,7 +21,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import foothold_static as fs  # noqa: E402
 import numpy as np  # noqa: E402
-from foothold_static import cylinder, dome  # noqa: E402
+import scifi as sf  # noqa: E402
 
 args = fs.parse_args()
 fs.shared_textures()
@@ -31,9 +31,6 @@ HALF_WIDTH = 2.6          # the tube: 5.2 m wide ...
 WALL = 1.0                # ... upright walls 1 m high, then a half circle: 3.6 m high
 CONCRETE_MARGIN = 0.8     # concrete beside the tube (m)
 RIB_SPACING = 3.0
-TUBE = (0.80, 0.80, 0.78)
-RIB = (0.55, 0.56, 0.58)
-LIGHTS = (0.65, 0.9, 1.0)
 HUB_RADIUS = 3.6
 
 apothem = fs.CELL_EDGE * math.sqrt(3) / 2
@@ -126,13 +123,17 @@ def ribs(path):
     return out
 
 
-def light_strips(path):
-    """glowing strips along both walls"""
-    strips = []
-    for side in (-1, 1):
-        u = side * (HALF_WIDTH + 0.02)
-        strips.append([(u, 0.55), (u, 0.75)] if side > 0 else [(u, 0.75), (u, 0.55)])
-    return strips
+def band_profile(a0, a1, out0, out1, steps=4):
+    """a plate on the tube's round part between the angles a0 and a1 (degrees, 0 right, 90 the top), out0..out1 above it"""
+    angles = [math.radians(a0 + (a1 - a0) * k / steps) for k in range(steps + 1)]
+    outer = [((HALF_WIDTH + out1) * math.cos(a), WALL + (HALF_WIDTH + out1) * math.sin(a)) for a in angles]
+    inner = [((HALF_WIDTH + out0) * math.cos(a), WALL + (HALF_WIDTH + out0) * math.sin(a)) for a in reversed(angles)]
+    return outer + inner
+
+
+def light_strips():
+    """strips of light low along both walls"""
+    return [[(side * (HALF_WIDTH - 0.05), 0.62), (side * (HALF_WIDTH + 0.12), 0.62), (side * (HALF_WIDTH + 0.12), 0.80), (side * (HALF_WIDTH - 0.05), 0.80)] for side in (-1, 1)]
 
 
 def make(name, paths, hub=False, title="", description="", variants=None, hidden=False):
@@ -156,15 +157,22 @@ def make(name, paths, hub=False, title="", description="", variants=None, hidden
     s.save_mask(top * 0, top * 0, blue)
 
     for k, path in enumerate(paths):
-        s.add_part("tube%d" % k, TUBE, lambda bm, path=path: sweep(bm, path, profile()), collider="mesh", smooth=True)
+        s.add_part("tube%d" % k, sf.HULL, lambda bm, path=path: sweep(bm, path, profile()), collider="mesh", smooth=True, mat="Hull")
         for r, rib in enumerate(ribs(path)):
-            s.add_part("rib%d_%d" % (k, r), RIB, lambda bm, rib=rib: sweep(bm, rib, profile(1.04)), collider=False, smooth=True)
-        for side, strip in enumerate(light_strips(path)):
-            s.add_part("light%d_%d" % (k, side), LIGHTS, lambda bm, path=path, strip=strip: sweep(bm, path, strip, closed=False),
-                       shader="KSP/Unlit", collider=False)
+            s.add_part("rib%d_%d" % (k, r), sf.MECH_DARK, lambda bm, rib=rib: sweep(bm, rib, profile(1.08)), collider=False, mat="Mech")
+        # a ribbon of windows on both shoulders, light along the walls
+        for side, (a0, a1) in enumerate(((22, 58), (122, 158))):
+            s.add_part("window%d_%d" % (k, side), (1, 1, 1), lambda bm, path=path, a0=a0, a1=a1: sweep(bm, path, band_profile(a0, a1, -0.05, 0.12)), collider=False, mat="Glazing", smooth=True)
+        for side, strip in enumerate(light_strips()):
+            s.add_part("light%d_%d" % (k, side), sf.LED, lambda bm, path=path, strip=strip: sweep(bm, path, strip), shader="KSP/Unlit", collider=False)
     if hub:
-        s.add_part("hub_drum", RIB, lambda bm: cylinder(bm, (0, 0, T + WALL / 2 + 0.2), HUB_RADIUS, WALL + 0.4, segments=24))
-        s.add_part("hub_dome", TUBE, lambda bm: dome(bm, (0, 0, T + WALL + 0.4), HUB_RADIUS), smooth=True)
+        # the hub: an eight-sided pod like the domes' entrance pods
+        for part, color, prof, closed, kw in (
+                ("", sf.HULL, [(0, 0), (3.6, 0), (4.0, 1.4), (4.0, 3.0), (2.9, 4.2), (0, 4.2)], False, dict(mat="Hull")),
+                ("_light", sf.LED, sf.ring_profile(3.6, 4.12, 2.72, 2.9), True, dict(shader="KSP/Unlit", collider=False)),
+                ("_hatch", sf.MECH_DARK, [(2.2, 4.0), (2.2, 4.45), (1.8, 4.65), (0, 4.65)], False, dict(mat="Mech", collider=False)),
+                ("_window", (1, 1, 1), [(1.4, 4.5), (1.2, 5.05), (0, 5.2)], False, dict(mat="Glazing", collider=False))):
+            s.add_part("hub" + part, color, lambda bm, prof=prof, closed=closed: sf.lathe(bm, (0, 0, T), prof, 8, start=22.5, closed=closed), **kw)
     s.finish(title=title, description=description, variants=variants, hidden=hidden)
     return s
 
@@ -189,4 +197,4 @@ for name, paths, hub, title, description in pieces:
     s = make(name, paths, hub, title, description,
              variants=[(v, None if mesh == name else mesh) for v, mesh in SHAPES] if main else None, hidden=not main)
     if args.render:
-        s.render([(name.lower().replace("foothold_", ""), (24, -22, 15), (0, 0, 0))])
+        s.render([(name.lower().replace("foothold_", ""), (19, -17, 11), (0, 0, 1.5))])

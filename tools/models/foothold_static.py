@@ -470,7 +470,7 @@ class Static:
             bsdf.inputs["Roughness"].default_value = 0.05
         if glow:
             bsdf.inputs["Emission Color"].default_value = color
-            bsdf.inputs["Emission Strength"].default_value = 3.0
+            bsdf.inputs["Emission Strength"].default_value = 1.0
         return mat
 
     def _library_preview(self, mat, color, lib, family):
@@ -498,8 +498,14 @@ class Static:
         if lib["glow"]:
             glow = nodes.new("ShaderNodeTexImage")
             glow.image = self.library_image(materials.file_name(family, "_Glow"))
-            links.new(glow.outputs["Color"], bsdf.inputs["Emission Color"])
-            bsdf.inputs["Emission Strength"].default_value = 2.0
+            tint = nodes.new("ShaderNodeMix")
+            tint.data_type = 'RGBA'
+            tint.blend_type = 'MULTIPLY'
+            tint.inputs["Factor"].default_value = 1.0
+            tint.inputs["B"].default_value = tuple(lib["glow"]) + (1.0,)
+            links.new(glow.outputs["Color"], tint.inputs["A"])
+            links.new(tint.outputs["Result"], bsdf.inputs["Emission Color"])
+            bsdf.inputs["Emission Strength"].default_value = 1.0
         return mat
 
     def ground_material(self):
@@ -535,6 +541,28 @@ class Static:
 """ % {"mask": self.mask_url, "tarmac": 2 * self.half / ASPHALT_TILE, "tex": TEXTURES_URL,
        "paint": ",".join("%g" % c for c in PAINT_COLOR), "concrete": 1.0 / CONCRETE_TILE, "extra": self.module_extra}
 
+    def merge_parts(self):
+        """One mesh per material instead of one per part: a building of two hundred parts is a dozen draw calls. (A
+        mesh stays under 60000 corners, Unity's 16 bit index.)"""
+        for n, parts in enumerate(getattr(self, "_parts", {}).values()):
+            groups, size = [[]], 0
+            for obj in parts:
+                corners = len(obj.data.loops)
+                if size + corners > 60000 and groups[-1]:
+                    groups.append([])
+                    size = 0
+                groups[-1].append(obj)
+                size += corners
+            for g, group in enumerate(groups):
+                bm = bmesh.new()
+                for obj in group:
+                    bm.from_mesh(obj.data)
+                mesh = _mesh_object("%s_%d" % (group[0].data.materials[0].name, g), bm, self.root)
+                mesh.data.materials.append(group[0].data.materials[0])
+                for obj in group:
+                    bpy.data.objects.remove(obj, do_unlink=True)
+        self._parts = {}
+
     def finish(self, title, description, launch_site=False, variants=None, hidden=False):
         """variants: (name, other .mu in the same folder or None for this one) as KK model variants (VARIANT nodes);
         hidden: keep the static out of KK's model lists (old models that placed statics still use)"""
@@ -542,6 +570,10 @@ class Static:
         has_ground = hasattr(self, "ground")
         if has_ground:
             self.ground_material()
+        if self.pbr:
+            self.merge_parts()
+        triangles = sum(len(o.data.polygons) for o in bpy.data.objects if o.type == 'MESH' and not o.hide_render)
+        print("%s: %d meshes, %d triangles" % (self.name, sum(o.type == 'MESH' and not o.hide_render for o in bpy.data.objects), triangles))
         mu = export_object(self.root, os.path.join(self.out, self.name + ".mu"))
         for message in mu.messages:
             print("mu:", message)
@@ -596,31 +628,40 @@ STATIC
         """shots: (name, camera location, target) in meters"""
         os.makedirs(RENDERS, exist_ok=True)
         scene = self.scene
-        world = bpy.data.worlds.new("space")
-        world.color = (0.01, 0.01, 0.015)
+        world = bpy.data.worlds.new("sky")
+        world.use_nodes = True
+        world.node_tree.nodes["Background"].inputs["Color"].default_value = (0.32, 0.42, 0.56, 1)
+        world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.55
         scene.world = world
-        bpy.ops.mesh.primitive_plane_add(size=1000, location=(0, 0, -0.5))
+        scene.view_settings.view_transform = 'Standard'      # as KSP shows it, no film look
+        bpy.ops.mesh.primitive_plane_add(size=3000, location=(0, 0, -0.5))
         ground = bpy.context.active_object
-        gmat = bpy.data.materials.new("moon")
+        gmat = bpy.data.materials.new("planet")
         gmat.use_nodes = True
-        gmat.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = PREVIEW_GROUND + (1,)
+        gmat.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.24, 0.15, 0.10, 1)
         gmat.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 1.0
         ground.data.materials.append(gmat)
         sun_data = bpy.data.lights.new("sun", 'SUN')
-        sun_data.energy = 4.0
+        sun_data.energy = 2.6
+        sun_data.color = (1.0, 0.95, 0.88)
+        sun_data.angle = math.radians(1)
         sun = _link(bpy.data.objects.new("sun", sun_data))
-        sun.rotation_euler = (math.radians(50), math.radians(10), math.radians(35))
+        sun.rotation_euler = (math.radians(48), 0, math.radians(25))
         cam_data = bpy.data.cameras.new("cam")
         cam_data.lens = 35
         cam_data.clip_end = 3000
         cam = _link(bpy.data.objects.new("cam", cam_data))
         scene.camera = cam
         scene.render.engine = 'CYCLES'
-        scene.cycles.samples = 16
+        scene.cycles.samples = 12
+        scene.cycles.use_denoising = True
         scene.cycles.device = 'CPU'
         scene.render.resolution_x = 1280
         scene.render.resolution_y = 800
         for name, location, target in shots:
+            # the sun over the camera's left shoulder, whichever side the shot is from
+            view = Vector(target) - Vector(location)
+            sun.rotation_euler = (math.radians(50), 0, math.atan2(view.y, view.x) - math.radians(90) - math.radians(48))
             cam.location = location
             cam.rotation_euler = (Vector(target) - Vector(location)).to_track_quat('-Z', 'Y').to_euler()
             scene.render.filepath = os.path.join(RENDERS, name + ".png")
@@ -736,7 +777,29 @@ def _box_uvs(bm, uv, tile):
             l[uv].uv = (u / tile, v / tile)
 
 
-def _finish_part_mesh(bm, smooth, tile=None):
+def _round_uvs(bm, uv, tile, center):
+    """UVs for round upright parts: around center (x, y) in whole repeats of the tile, up in meters; tops from above"""
+    cx, cy = center
+    radius = max((math.hypot(v.co.x - cx, v.co.y - cy) for v in bm.verts), default=1.0)
+    turns = max(1, round(2 * math.pi * radius / tile))
+    for f in bm.faces:
+        if abs(f.normal.z) > 0.8:
+            for l in f.loops:
+                l[uv].uv = (l.vert.co.x / tile, l.vert.co.y / tile)
+            continue
+        m = f.calc_center_median()
+        middle = math.atan2(m.y - cy, m.x - cx)
+        for l in f.loops:
+            p = l.vert.co
+            if math.hypot(p.x - cx, p.y - cy) < 1e-4:
+                a = middle
+            else:
+                a = math.atan2(p.y - cy, p.x - cx)
+                a = middle + (a - middle + math.pi) % (2 * math.pi) - math.pi      # the seam at 180 degrees
+            l[uv].uv = (a / (2 * math.pi) * turns, p.z / tile)
+
+
+def _finish_part_mesh(bm, smooth, tile=None, around=None):
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.001)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     if smooth:
@@ -747,7 +810,10 @@ def _finish_part_mesh(bm, smooth, tile=None):
     uv = bm.loops.layers.uv.verify()
     if tile:
         bm.normal_update()
-        _box_uvs(bm, uv, tile)
+        if around is not None:
+            _round_uvs(bm, uv, tile, around)
+        else:
+            _box_uvs(bm, uv, tile)
     else:
         for f in bm.faces:
             for l in f.loops:
@@ -755,8 +821,9 @@ def _finish_part_mesh(bm, smooth, tile=None):
     bmesh.ops.triangulate(bm, faces=bm.faces)
 
 
-def _add_part(self, name, color, build, shader="KSP/Diffuse", collider=True, smooth=False, metal=0.0, gloss=None, mat=None):
-    """A building part: build(bm) fills a bmesh. mat: a material of the library (materials.py: "Concrete", "Panels",
+def _add_part(self, name, color, build, shader="KSP/Diffuse", collider=True, smooth=False, metal=0.0, gloss=None, mat=None, around=None):
+    """A building part: build(bm) fills a bmesh. around: (x, y) of the axis of a round upright part, its texture runs
+    around it. mat: a material of the library (materials.py: "Concrete", "Panels",
     ...; colour tints it, box-projected UVs); else metal / gloss: a flat PBR material (0..1; gloss None: the shader's
     default smoothness). collider: True a convex mesh collider of the part's hull, "mesh" a
     mesh collider of the part itself (for shapes a hull would fill in, like a bent tunnel), False none."""
@@ -764,7 +831,7 @@ def _add_part(self, name, color, build, shader="KSP/Diffuse", collider=True, smo
     build(bm)
     hull_source = bm.copy() if collider is True else None
     lib = materials.MATERIALS.get(mat) if mat and self.pbr else None
-    _finish_part_mesh(bm, smooth, lib["tile"] if lib else None)
+    _finish_part_mesh(bm, smooth, lib["tile"] if lib else None, around)
     if collider == "mesh":
         mesh_col = bm.copy()
     obj = _mesh_object(name, bm, self.root)
@@ -776,6 +843,9 @@ def _add_part(self, name, color, build, shader="KSP/Diffuse", collider=True, smo
                                              tuple(color) + (1,) * (4 - len(color)), metal=metal, smooth=gloss,
                                              family=mat if lib else None)
     obj.data.materials.append(self._materials[key])
+    if not hasattr(self, "_parts"):
+        self._parts = {}
+    self._parts.setdefault(key, []).append(obj)
     if collider == "mesh":
         col = _mesh_object("col_" + name, mesh_col, self.root)
         col.muproperties.collider = 'MU_COL_MESH'
