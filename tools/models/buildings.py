@@ -16,6 +16,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bpy  # noqa: E402
 import foothold_static as fs  # noqa: E402
 
 only = None
@@ -67,6 +68,16 @@ for key, make, title, description in BUILDINGS:
     if args.render:
         d = s.half
         n = "building_%s" % key.lower()
-        s.render([(n, (d * 0.95, d * 1.2, d * 0.72), (0, 0, 5)),                 # the front (+y): gates, docks and yards face it
+        shots = [(n, (d * 0.95, d * 1.2, d * 0.72), (0, 0, 5)),                 # the front (+y): gates, docks and yards face it
                   (n + "_back", (d * 1.0, -d * 1.2, d * 0.72), (0, 0, 5)),
-                  (n + "_close", (-d * 0.52, d * 1.02, d * 0.16), (0, 0, 7))])
+                  (n + "_close", (-d * 0.52, d * 1.02, d * 0.16), (0, 0, 7))]
+        pods = [o for o in bpy.data.objects if o.name.startswith("airlocks_")]
+        if pods:
+            def seal():
+                """as Foothold shows it with a tunnel at one airlock only"""
+                for o in pods + [c for c in pods[0].children if c.name.startswith("airlock_")][1:]:
+                    if o is not pods[0]:
+                        for part in [o] + list(o.children_recursive):
+                            part.hide_render = True
+            shots.append((n + "_sealed", (d * 0.95, d * 1.2, d * 0.72), (0, 0, 5), seal))
+        s.render(shots)

@@ -362,6 +362,21 @@ class Static:
         t.location = location
         return t
 
+    def add_group(self, name, location, parent=None):
+        """An empty that carries parts of its own (add_part(group=...)), so the game can switch them on and off
+        together; location in model coordinates. parent: a group it belongs to."""
+        g = _link(bpy.data.objects.new(name, None), parent or self.root)
+        g.location = Vector(location) - (Vector(parent["at"]) if parent else Vector((0, 0, 0)))
+        g["at"] = tuple(location)
+        return g
+
+    def _into_group(self, obj, group):
+        """Parts are built in model coordinates: their mesh moves back by the place of their group. (The mesh, not the
+        object: the exporter puts a single collider on its parent and drops the object's own offset.)"""
+        if group is not None:
+            obj.parent = group
+            obj.data.transform(Matrix.Translation(-Vector(group["at"])))
+
     # --- the blend mask
 
     def mask_grid(self):
@@ -544,7 +559,8 @@ class Static:
     def merge_parts(self):
         """One mesh per material instead of one per part: a building of two hundred parts is a dozen draw calls. (A
         mesh stays under 60000 corners, Unity's 16 bit index.)"""
-        for n, parts in enumerate(getattr(self, "_parts", {}).values()):
+        for (key, group_name), parts in getattr(self, "_parts", {}).items():
+            owner = bpy.data.objects[group_name] if group_name else None
             groups, size = [[]], 0
             for obj in parts:
                 corners = len(obj.data.loops)
@@ -558,6 +574,8 @@ class Static:
                 for obj in group:
                     bm.from_mesh(obj.data)
                 mesh = _mesh_object("%s_%d" % (group[0].data.materials[0].name, g), bm, self.root)
+                if owner:
+                    mesh.parent = owner          # its parts are in the group's coordinates already
                 mesh.data.materials.append(group[0].data.materials[0])
                 for obj in group:
                     bpy.data.objects.remove(obj, do_unlink=True)
@@ -574,6 +592,7 @@ class Static:
             self.merge_parts()
         triangles = sum(len(o.data.polygons) for o in bpy.data.objects if o.type == 'MESH' and not o.hide_render)
         print("%s: %d meshes, %d triangles" % (self.name, sum(o.type == 'MESH' and not o.hide_render for o in bpy.data.objects), triangles))
+        bpy.context.view_layer.update()
         mu = export_object(self.root, os.path.join(self.out, self.name + ".mu"))
         for message in mu.messages:
             print("mu:", message)
@@ -625,7 +644,7 @@ STATIC
     # --- previews
 
     def render(self, shots):
-        """shots: (name, camera location, target) in meters"""
+        """shots: (name, camera location, target) in meters, and optionally a function to call before it"""
         os.makedirs(RENDERS, exist_ok=True)
         scene = self.scene
         world = bpy.data.worlds.new("sky")
@@ -658,7 +677,9 @@ STATIC
         scene.cycles.device = 'CPU'
         scene.render.resolution_x = 1280
         scene.render.resolution_y = 800
-        for name, location, target in shots:
+        for name, location, target, *before in shots:
+            for change in before:
+                change()
             # the sun over the camera's left shoulder, whichever side the shot is from
             view = Vector(target) - Vector(location)
             sun.rotation_euler = (math.radians(50), 0, math.atan2(view.y, view.x) - math.radians(90) - math.radians(48))
@@ -821,8 +842,8 @@ def _finish_part_mesh(bm, smooth, tile=None, around=None):
     bmesh.ops.triangulate(bm, faces=bm.faces)
 
 
-def _add_part(self, name, color, build, shader="KSP/Diffuse", collider=True, smooth=False, metal=0.0, gloss=None, mat=None, around=None):
-    """A building part: build(bm) fills a bmesh. around: (x, y) of the axis of a round upright part, its texture runs
+def _add_part(self, name, color, build, shader="KSP/Diffuse", collider=True, smooth=False, metal=0.0, gloss=None, mat=None, around=None, group=None):
+    """A building part: build(bm) fills a bmesh. group: a group (add_group) it belongs to. around: (x, y) of the axis of a round upright part, its texture runs
     around it. mat: a material of the library (materials.py: "Concrete", "Panels",
     ...; colour tints it, box-projected UVs); else metal / gloss: a flat PBR material (0..1; gloss None: the shader's
     default smoothness). collider: True a convex mesh collider of the part's hull, "mesh" a
@@ -845,12 +866,14 @@ def _add_part(self, name, color, build, shader="KSP/Diffuse", collider=True, smo
     obj.data.materials.append(self._materials[key])
     if not hasattr(self, "_parts"):
         self._parts = {}
-    self._parts.setdefault(key, []).append(obj)
+    self._parts.setdefault((key, group.name if group else None), []).append(obj)
+    self._into_group(obj, group)
     if collider == "mesh":
         col = _mesh_object("col_" + name, mesh_col, self.root)
         col.muproperties.collider = 'MU_COL_MESH'
         col.muproperties.isConvex = False
         col.hide_render = True
+        self._into_group(col, group)
     elif collider:
         bmesh.ops.convex_hull(hull_source, input=hull_source.verts, use_existing_faces=False)
         loose = [v for v in hull_source.verts if not v.link_faces]
@@ -860,6 +883,7 @@ def _add_part(self, name, color, build, shader="KSP/Diffuse", collider=True, smo
         col.muproperties.collider = 'MU_COL_MESH'
         col.muproperties.isConvex = True
         col.hide_render = True
+        self._into_group(col, group)
     return obj
 
 

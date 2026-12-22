@@ -161,7 +161,10 @@ def dome_rib(bm, radius, height, z0, angle, width=0.7, depth=0.55):
 def add_dome(s, radius, height, accent, wall=1.2, glass=GLASS):
     """ring wall, glass, frame and the airlocks to every tunnel port of the base, in the building's accent colour. Two
     ports close together (on both sides of a corner of the base) share an entrance pod with one passage into the dome;
-    a port on its own gets a straight airlock. Returns the floor height inside."""
+    a port on its own gets a straight airlock. Returns the floor height inside.
+
+    Every airlock is a group of its own at its port, "airlock_NN"; the pod with its passage is the group "airlocks_NN"
+    around its two airlocks. Foothold shows them only where something stands at the port (src/Core/Airlocks.cs)."""
     z0 = T + wall
     o = (0, 0)
     s.add_part("dome_wall", sf.HULL, lambda bm: sf.lathe(bm, (0, 0, T), [(radius + 1.7, 0), (radius + 1.1, 1.1), (radius + 0.5, 1.45), (radius - 0.5, 1.45), (radius - 0.5, 0)], 48),
@@ -192,7 +195,7 @@ def add_dome(s, radius, height, accent, wall=1.2, glass=GLASS):
         partner = next((j for j, (q, m) in enumerate(all_ports) if j != i and j not in used and np.linalg.norm(q - p) < 15.0), None)
         if partner is None:
             # alone (the middle of a side): straight in, square to the edge and towards the center
-            _airlock(s, k, p, n, _enter(p, -n, radius - 1.5), accent)
+            _airlock(s, k, p, n, _enter(p, -n, radius - 1.5), accent, None)
             used.add(i)
             k += 1
             continue
@@ -202,36 +205,38 @@ def add_dome(s, radius, height, accent, wall=1.2, glass=GLASS):
         mid = (p + q) / 2
         towards = mid / np.linalg.norm(mid)
         pod = towards * (np.linalg.norm(mid) - POD_RADIUS - 1.0)
+        group = s.add_group("airlocks_%02d" % (k // 2), (pod[0], pod[1], T))
         for port, normal in ((p, n), (q, m)):
-            _airlock(s, k, port, normal, port - normal * (np.dot(port - pod, normal)), accent)
+            _airlock(s, k, port, normal, port - normal * (np.dot(port - pod, normal)), accent, group)
             k += 1
         name = "pod%d" % (k // 2)
         start = math.degrees(math.atan2(towards[1], towards[0])) + 22.5
         c = (pod[0], pod[1], T)
 
         def turned(part, color, profile, closed=False, **kw):
-            s.add_part(name + part, color, lambda bm: sf.lathe(bm, c, profile, 8, start=start, closed=closed), **kw)
+            s.add_part(name + part, color, lambda bm: sf.lathe(bm, c, profile, 8, start=start, closed=closed), group=group, **kw)
         turned("", sf.HULL, [(0, 0), (4.3, 0), (4.7, 1.5), (4.7, 3.3), (3.5, 4.7), (0, 4.7)], mat="Hull")
         turned("_band", accent, sf.ring_profile(4.3, 4.85, 3.0, 3.45, 0.08), True, mat="Hull", collider=False)
         turned("_light", LIGHTS, sf.ring_profile(4.3, 4.82, 2.72, 2.9), True, shader="KSP/Unlit", collider=False)
         turned("_hatch", sf.MECH_DARK, [(2.6, 4.5), (2.6, 4.95), (2.2, 5.15), (0, 5.15)], mat="Mech", collider=False)
         turned("_window", (1, 1, 1), [(1.7, 5.0), (1.5, 5.6), (0, 5.8)], mat="Glazing", collider=False)
         inside = towards * (radius - 1.5)
-        s.add_part("passage%d" % (k // 2), sf.HULL, lambda bm, a=pod, b=inside: straight_tube(bm, a, b, tube_profile()), mat="Hull")
+        s.add_part("passage%d" % (k // 2), sf.HULL, lambda bm, a=pod, b=inside: straight_tube(bm, a, b, tube_profile()), mat="Hull", group=group)
     return z0
 
 
 POD_RADIUS = 4.2
 
 
-def _airlock(s, k, port, normal, inner_end, accent):
+def _airlock(s, k, port, normal, inner_end, accent, pod):
     """a tube with the tunnel's cross-section from inner_end out to the port: a heavy dark frame there with an arch of
     light, a ring in the accent colour behind it"""
+    group = s.add_group("airlock_%02d" % k, (port[0], port[1], T), pod)
     # the tube ends inside the door frame: its end cap on the frame's would flicker (z-fighting)
-    s.add_part("airlock%02d" % k, sf.HULL, lambda bm, a=inner_end, b=port - normal * 0.3: straight_tube(bm, a, b, tube_profile()), mat="Hull")
+    s.add_part("airlock%02d" % k, sf.HULL, lambda bm, a=inner_end, b=port - normal * 0.3: straight_tube(bm, a, b, tube_profile()), mat="Hull", group=group)
     for part, color, lo, hi, scale, kw in (("frame", sf.MECH_DARK, 0.9, 0.0, 1.13, dict(mat="Mech")), ("ring", accent, 1.7, 0.95, 1.08, dict(mat="Hull")),
                                            ("light", LIGHTS, 0.62, 0.38, 1.17, dict(shader="KSP/Unlit"))):
-        s.add_part("airlock%02d_%s" % (k, part), color, lambda bm, lo=lo, hi=hi, scale=scale: straight_tube(bm, port - normal * lo, port - normal * hi, tube_profile(scale)), collider=False, **kw)
+        s.add_part("airlock%02d_%s" % (k, part), color, lambda bm, lo=lo, hi=hi, scale=scale: straight_tube(bm, port - normal * lo, port - normal * hi, tube_profile(scale)), collider=False, group=group, **kw)
 
 
 def _enter(p, d, r):
