@@ -105,6 +105,8 @@
     <Compile Include="Core\Construction.cs" />
     <Compile Include="Core\ConstructionMachine.cs" />
     <Compile Include="Core\Airlocks.cs" />
+    <Compile Include="Core\HandTool.cs" />
+    <Compile Include="Core\ToolHand.cs" />
     <Compile Include="Core\ConstructionVisuals.cs" />
     <Compile Include="Core\ColonistTransfer.cs" />
     <Compile Include="Core\Colony.cs" />

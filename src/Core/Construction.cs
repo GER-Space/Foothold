@@ -25,6 +25,17 @@ namespace Foothold
         {
             public string name;
             public double rate;
+            /// <summary>The engineer on EVA, or null for a machine</summary>
+            public Vessel eva;
+        }
+
+        /// <summary>The engineers show their work: the job's tools in their hands</summary>
+        private static void ShowWork(List<Worker> workers, string[] tools)
+        {
+            foreach (Worker worker in workers.Where(w => w.eva != null))
+            {
+                FootholdToolHand.Works(worker.eva, tools);
+            }
         }
 
         /// <summary>The engineers and machines at a colony's construction sites now</summary>
@@ -135,7 +146,7 @@ namespace Foothold
                         withoutTools++;
                         continue;
                     }
-                    workers.Add(new Worker { name = kerbal.name, rate = 1d + FootholdSettings.engineerLevelBonus * kerbal.experienceLevel });
+                    workers.Add(new Worker { name = kerbal.name, rate = 1d + FootholdSettings.engineerLevelBonus * kerbal.experienceLevel, eva = vessel });
                     continue;
                 }
                 foreach (FootholdConstructionMachine machine in vessel.FindPartModulesImplementing<FootholdConstructionMachine>())
@@ -260,8 +271,10 @@ namespace Foothold
             {
                 return;
             }
-            double work = EngineersAt(colony, out int _).Sum(w => w.rate) * hours;
+            List<Worker> workers = EngineersAt(colony, out int _);
+            double work = workers.Sum(w => w.rate) * hours;
             bool finished = false;
+            bool worked = false;
             foreach (Building site in sites)
             {
                 SupplyFromStock(colony, site);
@@ -270,6 +283,7 @@ namespace Foothold
                     double done = Math.Min(work, Math.Max(0d, site.WorkPossible));
                     site.workDone += done;
                     work -= done;
+                    worked |= done > 0d;
                 }
                 if (site.ConstructionDone)
                 {
@@ -279,6 +293,10 @@ namespace Foothold
                     finished = true;
                     Log.Screen(colony.groupName + ": " + site.Definition.title + " is finished");
                 }
+            }
+            if (worked)
+            {
+                ShowWork(workers, FootholdSettings.buildTools);
             }
             if (finished)
             {
@@ -290,8 +308,9 @@ namespace Foothold
         {
             if (work.workDone < work.HoursNeeded - 1e-6)
             {
-                double rate = WorkersAt(work, out int _).Sum(w => w.rate);
-                work.workDone = Math.Min(work.HoursNeeded, work.workDone + rate * hours);
+                List<Worker> workers = WorkersAt(work, out int _);
+                work.workDone = Math.Min(work.HoursNeeded, work.workDone + workers.Sum(w => w.rate) * hours);
+                ShowWork(workers, FootholdSettings.terrainTools);
             }
             if (work.workDone < work.HoursNeeded - 1e-6)
             {
