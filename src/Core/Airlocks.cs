@@ -46,6 +46,41 @@ namespace Foothold
         private readonly Dictionary<string, int> shownFor = new Dictionary<string, int>();
         private float nextCheck = 0f;
 
+        private static Airlocks running;
+
+        private void Awake() => running = this;
+
+        private void OnDestroy()
+        {
+            if (running == this)
+            {
+                running = null;
+            }
+        }
+
+        /// <summary>
+        /// The cells in front of a static's airlocks, each with the direction from there back to the airlock (empty
+        /// for a building without airlocks); null when they aren't known now (its model isn't loaded)
+        /// </summary>
+        internal static List<KeyValuePair<HexCoord, int>> InFrontOf(StaticInstance instance)
+        {
+            if (running == null || instance?.gameObject == null || !instance.gameObject.activeInHierarchy)
+            {
+                return null;
+            }
+            List<KeyValuePair<HexCoord, int>> result = new List<KeyValuePair<HexCoord, int>>();
+            foreach (Port port in running.PortsOf(instance.gameObject))
+            {
+                CellsAt(instance, port, out HexCoord inside, out HexCoord outside);
+                int back = HexCoord.DirectionTo(outside, inside);
+                if (back >= 0)
+                {
+                    result.Add(new KeyValuePair<HexCoord, int>(outside, back));
+                }
+            }
+            return result;
+        }
+
         private void Update()
         {
             if (Time.unscaledTime < nextCheck || FootholdScenario.Instance == null)
@@ -134,15 +169,21 @@ namespace Foothold
             }
         }
 
+        /// <summary>The cells on both sides of the edge a port is on</summary>
+        private static void CellsAt(StaticInstance instance, Port port, out HexCoord inside, out HexCoord outside)
+        {
+            // a bit inside and a bit outside of the edge
+            Vector3 out_ = new Vector3(port.position.x, 0f, port.position.z).normalized * (FootholdSettings.cellEdge * 0.2f);
+            Quaternion rotation = instance.gameObject.transform.localRotation;
+            Vector3 center = instance.RelativePosition;
+            inside = HexCoord.FromLocal(center + rotation * (port.position - out_), FootholdSettings.cellEdge);
+            outside = HexCoord.FromLocal(center + rotation * (port.position + out_), FootholdSettings.cellEdge);
+        }
+
         /// <summary>Does another building touch the port's cell at the port's edge?</summary>
         private static bool InUse(Place place, Port port, Dictionary<HexCoord, List<KeyValuePair<CellPart, Building>>> cells)
         {
-            // the cells on both sides of the edge the port is on: a bit inside and a bit outside of it
-            Vector3 out_ = new Vector3(port.position.x, 0f, port.position.z).normalized * (FootholdSettings.cellEdge * 0.2f);
-            Quaternion rotation = place.instance.gameObject.transform.localRotation;
-            Vector3 center = place.instance.RelativePosition;
-            HexCoord inside = HexCoord.FromLocal(center + rotation * (port.position - out_), FootholdSettings.cellEdge);
-            HexCoord outside = HexCoord.FromLocal(center + rotation * (port.position + out_), FootholdSettings.cellEdge);
+            CellsAt(place.instance, port, out HexCoord inside, out HexCoord outside);
             if (inside == outside || !cells.TryGetValue(outside, out List<KeyValuePair<CellPart, Building>> there))
             {
                 return false;

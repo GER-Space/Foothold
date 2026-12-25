@@ -116,6 +116,7 @@
     <Compile Include="Grid\Connectivity.cs" />
     <Compile Include="Grid\Footprint.cs" />
     <Compile Include="Grid\HexCoord.cs" />
+    <Compile Include="Grid\TunnelPlan.cs" />
     <Compile Include="KSPedia\GameFacts.cs" />
     <Compile Include="KSPedia\PediaFacts.cs" />
     <Compile Include="KSPedia\PediaPages.cs" />

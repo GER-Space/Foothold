@@ -8,8 +8,9 @@ namespace Foothold
     /// The shapes of road and tunnel pieces (their building definition's LAYOUT nodes).
     /// Roads lay themselves out: from the cells around a piece (roads, and buildings at a road's ends) Foothold picks
     /// the layout whose edges fit, turned in 60° steps, and gives the piece its blend mask and heading.
-    /// Tunnels are switched with the variant row of KK's placement editor (their shapes are model variants); Foothold
-    /// gives a piece the ground mask of its variant.
+    /// Tunnels turn to the airlocks and tunnels next to them. Their shapes are model variants, chosen with the variant
+    /// row of KK's placement editor; Foothold changes the shape only when the chosen one can't reach what a piece
+    /// should lead to (TunnelPlan), and gives a piece the ground mask of its variant.
     /// </summary>
     public static class Layouts
     {
@@ -100,6 +101,68 @@ namespace Foothold
                 if (Apply(road, layout, steps))
                 {
                     Log.Normal(colony.Key + ": road " + road.cell + " -> " + layout.title + " turned " + (60 * steps) + "° (" + why + ")");
+                }
+            }
+        }
+
+        /// <summary>
+        /// Turns the colony's tunnel pieces to the airlocks and tunnels around them (TunnelPlan). Only where the models
+        /// are loaded: the airlocks are found in them.
+        /// </summary>
+        public static void TurnTunnels(Colony colony)
+        {
+            foreach (IGrouping<BuildingDefinition, Building> kind in colony.buildings.Where(b => b.Definition?.IsTunnel == true && b.uuid != BuildingPlacement.PlacingUuid)
+                .GroupBy(b => b.Definition).ToList())
+            {
+                List<LayoutDefinition> layouts = kind.Key.layouts.Where(l => l.edges != null && l.variant != null).ToList();
+                List<KeyValuePair<HexCoord, int>> airlocks = new List<KeyValuePair<HexCoord, int>>();
+                HashSet<HexCoord> unknown = new HashSet<HexCoord>();
+                foreach (Building building in colony.buildings.Where(b => b.Definition != null && !b.Definition.isConnector && b.uuid != BuildingPlacement.PlacingUuid))
+                {
+                    List<KeyValuePair<HexCoord, int>> own = Airlocks.InFrontOf(KerbalKonstructs.API.getStaticInstanceByUUID(building.uuid));
+                    if (own != null)
+                    {
+                        airlocks.AddRange(own);
+                    }
+                    else
+                    {
+                        unknown.UnionWith(building.Cells);
+                    }
+                }
+                Dictionary<TunnelPlan.Piece, Building> pieces = new Dictionary<TunnelPlan.Piece, Building>();
+                foreach (Building tunnel in kind)
+                {
+                    int shape = layouts.IndexOf(Current(tunnel));
+                    KerbalKonstructs.Core.StaticInstance instance = KerbalKonstructs.API.getStaticInstanceByUUID(tunnel.uuid);
+                    if (shape < 0 || instance?.gameObject == null)
+                    {
+                        continue;
+                    }
+                    pieces[new TunnelPlan.Piece
+                    {
+                        cell = tunnel.cell,
+                        shape = shape,
+                        steps = Mathf.RoundToInt(Building.HeadingOf(instance) / 60f) % 6,
+                        // an old piece with a model of its own has no variants to switch
+                        locked = !instance.gameObject.activeInHierarchy || instance.model?.name != kind.Key.model || tunnel.cell.Neighbors().Any(unknown.Contains)
+                    }] = tunnel;
+                }
+                if (pieces.Keys.All(p => p.locked))
+                {
+                    continue;
+                }
+                new TunnelPlan(layouts.Select(l => l.edges), pieces.Keys, airlocks).Solve();
+                foreach (KeyValuePair<TunnelPlan.Piece, Building> pair in pieces.Where(p => p.Key.changed))
+                {
+                    LayoutDefinition layout = layouts[pair.Key.shape];
+                    if (KerbalKonstructs.API.GetVariant(pair.Value.uuid) != layout.variant)
+                    {
+                        KerbalKonstructs.API.SetVariant(pair.Value.uuid, layout.variant);
+                    }
+                    if (Apply(pair.Value, layout, pair.Key.steps))
+                    {
+                        Log.UserInfo(colony.Key + ": tunnel " + pair.Value.cell + " -> " + layout.title + " turned " + (60 * pair.Key.steps) + "°");
+                    }
                 }
             }
         }
@@ -201,7 +264,7 @@ namespace Foothold
             return false;
         }
 
-        /// <summary>Gives a road piece the layout's blend mask and turns it to the heading (when they differ)</summary>
+        /// <summary>Gives a road or tunnel piece the layout's blend mask and turns it to the heading (when they differ)</summary>
         /// <returns>true if it changed</returns>
         private static bool Apply(Building road, LayoutDefinition layout, int steps)
         {

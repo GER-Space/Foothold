@@ -210,6 +210,7 @@ namespace Foothold
             }
             Connectivity.Update(this);
             Layouts.AutoLayout(this);
+            Layouts.TurnTunnels(this);
 
             Dictionary<string, double> capacities = new Dictionary<string, double>();
             foreach (Building building in WorkingBuildings)

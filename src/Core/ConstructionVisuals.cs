@@ -77,6 +77,11 @@ namespace Foothold
                         continue;
                     }
                     underConstruction.Add(building.uuid);
+                    if (sites.TryGetValue(building.uuid, out Site old) && old.renderers.Any(r => r == null))
+                    {
+                        // KK made the model anew (another variant): hide that one, and a scaffold to fit it
+                        Finish(building.uuid);
+                    }
                     BuildingDefinition definition = building.Definition;
                     float progress = definition == null || definition.buildHours <= 0d ? 0f : (float)(building.workDone / definition.buildHours);
                     Show(building.uuid, instance, Mathf.Clamp01(progress), Outline(definition, instance));

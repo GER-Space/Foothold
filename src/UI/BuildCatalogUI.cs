@@ -148,6 +148,7 @@ namespace Foothold
                 () => !BuildingPlacement.Active && BuildingPlacement.CannotPlace(place, colony, FlightGlobals.ActiveVessel) == null, height: 34f);
             Kit.Label(details, "Snaps to the hex grid and turns in 60° steps (KK's placement editor: Q / E)." +
                 (selected.AutoLayout ? " The road lays itself out from its neighbors." :
+                 selected.IsTunnel ? " Once placed, it turns to the airlock or tunnel next to it. For a junction, pick the shape with the Variant row of KK's placement editor." :
                  selected.layouts.Count > 0 ? " Pick its shape with the Variant row of KK's placement editor." : ""), 11f, Kit.Colors.Muted);
         }
 

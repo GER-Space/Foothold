@@ -173,8 +173,10 @@ namespace Foothold
         /// <summary>Roads lead into this building (false: tunnels)</summary>
         public bool roadLink = true;
 
-        /// <summary>A piece that lays itself out from its neighbors (layouts with edges: roads)</summary>
-        public bool AutoLayout => layouts.Any(l => l.edges != null);
+        /// <summary>A piece whose shape follows from its neighbors alone (layouts with edges, no variants: roads)</summary>
+        public bool AutoLayout => layouts.Any(l => l.edges != null) && !IsTunnel;
+        /// <summary>A piece that turns to airlocks and others of its kind (layouts with edges and variants: tunnels)</summary>
+        public bool IsTunnel => layouts.Any(l => l.edges != null && l.variant != null);
         /// <summary>A KK facility of the building (FACILITY node: FacilityType and its settings, e.g. a Hangar), or null</summary>
         public ConfigNode facility;
 
