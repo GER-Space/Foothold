@@ -201,8 +201,9 @@ namespace Foothold
                 }
                 else if (missingStatics.Add(building.uuid))
                 {
-                    // e.g. its model didn't load (KK then can't load the static from the save): the building stays in
-                    // the colony and its static comes back once the model loads again
+                    // its model didn't load (KK then can't load the static from the save): the building stays in the
+                    // colony and its static comes back once the model loads again. One that KK doesn't have in the
+                    // save either is gone: FootholdScenario.RemoveLostBuildings
                     Log.UserWarning(Key + ": " + (building.Definition?.title ?? building.definitionName) + " " + building.uuid +
                         " has no static in KK (model " + building.Definition?.model + " not loaded?)");
                 }

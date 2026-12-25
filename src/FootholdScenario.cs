@@ -132,6 +132,74 @@ namespace Foothold
         {
             // after every scenario's OnLoad: KK has its statics from the save by now
             MaskPaths.Migrate();
+            RemoveLostBuildings();
+        }
+
+        /// <summary>
+        /// Buildings whose static is gone from KK without OnStaticRemoved (lost by an older KK, deleted from KK's
+        /// config files outside of this game): nothing stands there, so they leave the colony instead of giving it
+        /// beds, jobs, storage and connections. One that KK only couldn't load (its model is missing) stays.
+        /// </summary>
+        private void RemoveLostBuildings()
+        {
+            foreach (Outpost outpost in outposts.Values.ToList())
+            {
+                foreach (Building building in outpost.buildings.Where(IsLost).ToList())
+                {
+                    outpost.buildings.Remove(building);
+                    Log.UserWarning(outpost.Key + ": " + building.definitionName + " " + building.uuid + " doesn't exist in KK any more, removed from the outpost");
+                }
+                if (outpost.IsEmpty)
+                {
+                    outposts.Remove(outpost.Key);
+                }
+            }
+            foreach (Colony colony in colonies.Values)
+            {
+                List<Building> lost = colony.buildings.Where(IsLost).ToList();
+                if (lost.Count == 0)
+                {
+                    continue;
+                }
+                if (lost.Count == colony.buildings.Count)
+                {
+                    // more likely KK didn't load its statics than that a whole colony vanished: rather keep it
+                    Log.UserWarning(colony.Key + ": KK knows none of its " + lost.Count + " buildings; they are kept");
+                    continue;
+                }
+                foreach (Building building in lost)
+                {
+                    TakeOut(colony, building);
+                    Log.UserWarning(colony.Key + ": " + building.definitionName + " " + building.uuid + " doesn't exist in KK any more, removed from the colony");
+                }
+                colony.Refresh();
+                Log.Screen(colony.groupName + ": " + lost.Count + " building(s) that don't stand there any more removed from the list (" +
+                    string.Join(", ", lost.Select(b => b.Definition?.title ?? b.definitionName)) + ")");
+            }
+        }
+
+        private static bool IsLost(Building building)
+        {
+            return KerbalKonstructs.API.getStaticInstanceByUUID(building.uuid) == null && !KerbalKonstructs.API.IsStaticUnloadable(building.uuid);
+        }
+
+        /// <summary>
+        /// Takes a building out of a colony; the materials delivered to a construction site go back into the stock.
+        /// Returns those, as text. Refresh the colony afterwards.
+        /// </summary>
+        private static string TakeOut(Colony colony, Building building)
+        {
+            List<string> back = new List<string>();
+            if (building.state == BuildingState.UnderConstruction)
+            {
+                foreach (KeyValuePair<string, double> material in building.delivered.Where(m => m.Value > 0d))
+                {
+                    colony.resources.Return(material.Key, material.Value);
+                    back.Add(material.Value.ToString("0.#") + " " + material.Key);
+                }
+            }
+            colony.buildings.Remove(building);
+            return string.Join(", ", back);
         }
 
         private void OnRollout(ShipConstruct ship)
@@ -307,19 +375,12 @@ namespace Foothold
 
             ColonySimulation.Advance(colony, Planetarium.GetUniversalTime());
             Building removed = colony.GetBuilding(instance.UUID);
-            if (removed != null && removed.state == BuildingState.UnderConstruction)
+            string back = TakeOut(colony, removed);
+            if (removed.state == BuildingState.UnderConstruction)
             {
-                // a construction site given up (Cancel, or KK's Destroy): what was delivered goes back into the stock
-                List<string> back = new List<string>();
-                foreach (KeyValuePair<string, double> material in removed.delivered.Where(m => m.Value > 0d))
-                {
-                    colony.resources.Return(material.Key, material.Value);
-                    back.Add(material.Value.ToString("0.#") + " " + material.Key);
-                }
-                Log.Screen((removed.Definition?.title ?? "Construction site") + " cancelled" +
-                    (back.Count > 0 ? ": " + string.Join(", ", back) + " back in the stock" : ""));
+                // a construction site given up (Cancel, or KK's Destroy)
+                Log.Screen((removed.Definition?.title ?? "Construction site") + " cancelled" + (back != "" ? ": " + back + " back in the stock" : ""));
             }
-            colony.buildings.RemoveAll(b => b.uuid == instance.UUID);
 
             if (colony.buildings.Count == 0)
             {
