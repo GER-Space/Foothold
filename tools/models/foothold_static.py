@@ -258,6 +258,7 @@ class Static:
         self.module_extra = ""
         self.cfg_extra = ""
         self.preview = None
+        self.preview_ground = -0.5      # the planet in the preview renders, below the platform's skirt
 
         bpy.ops.wm.read_factory_settings(use_empty=True)
         self.scene = bpy.context.scene
@@ -654,7 +655,7 @@ STATIC
         world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.55
         scene.world = world
         scene.view_settings.view_transform = 'Standard'      # as KSP shows it, no film look
-        bpy.ops.mesh.primitive_plane_add(size=3000, location=(0, 0, -0.5))
+        bpy.ops.mesh.primitive_plane_add(size=3000, location=(0, 0, self.preview_ground))
         ground = bpy.context.active_object
         gmat = bpy.data.materials.new("planet")
         gmat.use_nodes = True
