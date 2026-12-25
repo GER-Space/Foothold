@@ -146,6 +146,92 @@ def lathe(bm, center, profile, segments=24, axis='Z', rot=0.0, closed=False, mat
                 bm.faces.new((a[i], a[j], b[j], b[i]))
 
 
+# where on the material maps (materials.py; meters, the origin at the lower left) a side of an octagon has its middle
+# (u) and its lower edge (v): so a seam, a hatch or a vent sits in the middle of the side instead of anywhere across it
+HULL_PLAIN = 1.62          # the middle of a wide panel (seams 1.6 m to both sides)
+HULL_HATCH = 4.50          # the middle of a 2.5 m panel with a hatch at v = 2.0 and 6.05
+
+
+def octagon(bm, center, profile, start=22.5, style="pod", closed=False):
+    """an eight-sided lathe whose sides have their own upright UVs (own_uv=True): the texture follows the slope and is
+    centred on every side. style: "pod" (hull: walls and a roof with hatches on every other side), "band" (hull, no
+    seams), "vents" (Mech: a ring with slots), "plate" (Mech, plain), "lantern" (Glazing: one pane per side)"""
+    lathe(bm, center, profile, 8, start=start, closed=closed)
+    uv = bm.loops.layers.uv.verify()
+    c = Vector(center)
+    flat = math.cos(math.radians(22.5))
+    segments = list(zip(profile, profile[1:] + profile[:1]))
+    if not closed:
+        segments.pop()
+    bm.normal_update()
+    for f in bm.faces:
+        m = f.calc_center_median() - c
+        side = round((math.degrees(math.atan2(m.y, m.x)) - start - 22.5) / 45.0) % 8
+        a = math.radians(start + 22.5 + 45.0 * side)
+        out, right = Vector((math.cos(a), math.sin(a), 0)), Vector((-math.sin(a), math.cos(a), 0))
+        up = right.cross(f.normal)
+        if up.z < -1e-4 or abs(up.z) <= 1e-4 and up.dot(out) > 0:       # up the slope; on flat tops towards the middle
+            up = -up
+        # the profile's segment the face belongs to
+        r, h = m.dot(out) / flat, m.z
+        k = min(range(len(segments)), key=lambda i: abs((segments[i][0][1] + segments[i][1][1]) / 2 - h) + abs((segments[i][0][0] + segments[i][1][0]) / 2 - r))
+        low = min((v.co - c).dot(up) for v in f.verts)
+        u0, v0, scale = _side_uv(style, side, k, segments, up)
+        for l in f.loops:
+            p = l.vert.co - c
+            l[uv].uv = (u0 + p.dot(right) * scale, v0 + (p.dot(up) - low) * scale)
+
+
+def _side_uv(style, side, k, segments, up):
+    """(u of the side's middle, v of its lower edge, scale)"""
+    if style == "pod":
+        if up.z < 0.1:
+            return HULL_PLAIN, 4.4, 1.0                                 # floor and top
+        if up.z > 0.95:                                                 # the walls: hatches on the odd sides
+            below = sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in segments[:k] if a[1] != b[1])
+            return (HULL_HATCH if side % 2 else HULL_PLAIN), below - 0.5, 1.0
+        (r0, z0), (r1, z1) = segments[k]
+        return (HULL_PLAIN if side % 2 else HULL_HATCH), 6.05 - math.hypot(r1 - r0, z1 - z0) / 2, 1.0      # the roof: on the even ones
+    if style == "band":
+        return HULL_PLAIN, 5.0, 1.0
+    if style == "vents":
+        # the wall a plain plate, the slope a row of slots
+        return 2.0, (3.03 if 0.1 < up.z < 0.95 else 2.32), 1.0
+    if style == "plate":
+        return 0.88, 1.05, 1.0
+    if style == "lantern":
+        pane = (0, 1, 4, 0, 6, 1, 0, 4)[side]                           # the lit panes of the map
+        return pane + 0.5, 1.0, 1.0 / (2 * segments[0][0][0] * math.sin(math.radians(22.5)))
+    raise ValueError(style)
+
+
+def sweep_uvs(bm, rings, profile, along, u0=0.0, v0=0.0, stretch=1.0, arch=True):
+    """UVs (own_uv=True) for a profile [(across, up)] swept along a path: u along the path, upright on both sides. arch:
+    v runs up both flanks from the foot to the crown (the profile's middle), else once around the profile. The end caps
+    are seen from the front. rings: the vertices per path point; along: how far along each ring is (m); stretch: scale
+    along the path, for whole panels or whole repeats (pieces that meet)"""
+    uv = bm.loops.layers.uv.verify()
+    arc = [0.0]
+    for a, b in zip(profile, profile[1:]):
+        arc.append(arc[-1] + math.hypot(b[0] - a[0], b[1] - a[1]))
+    where = {v: (i, j) for i, ring in enumerate(rings) for j, v in enumerate(ring)}
+    for f in bm.faces:
+        spots = [where.get(v) for v in f.verts]
+        if None in spots:
+            continue
+        cap = len({i for i, j in spots}) == 1
+        floor = {j for i, j in spots} == {0, len(profile) - 1}
+        left = sum(profile[j][0] for i, j in spots) < 0
+        for l, (i, j) in zip(f.loops, spots):
+            x, up = profile[j]
+            if cap:
+                l[uv].uv = (u0 + x, v0 + up)
+                continue
+            u = along[i] if not left else along[-1] - along[i]
+            v = x if floor else min(arc[j], arc[-1] - arc[j]) if arch else arc[j]
+            l[uv].uv = (u0 + u * stretch, v0 + v)
+
+
 def ring_profile(r0, r1, z0, z1, c=0.0):
     """a ring's cross-section for lathe(closed=True), corners chamfered by c"""
     if c <= 0:

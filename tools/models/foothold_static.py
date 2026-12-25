@@ -820,7 +820,7 @@ def _round_uvs(bm, uv, tile, center):
             l[uv].uv = (a / (2 * math.pi) * turns, p.z / tile)
 
 
-def _finish_part_mesh(bm, smooth, tile=None, around=None):
+def _finish_part_mesh(bm, smooth, tile=None, around=None, own_uv=False):
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.001)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     if smooth:
@@ -829,7 +829,11 @@ def _finish_part_mesh(bm, smooth, tile=None, around=None):
         sharp = [e for e in bm.edges if len(e.link_faces) == 2 and e.calc_face_angle(0) > math.radians(35)]
         bmesh.ops.split_edges(bm, edges=sharp)
     uv = bm.loops.layers.uv.verify()
-    if tile:
+    if tile and own_uv:
+        for f in bm.faces:
+            for l in f.loops:
+                l[uv].uv = l[uv].uv / tile
+    elif tile:
         bm.normal_update()
         if around is not None:
             _round_uvs(bm, uv, tile, around)
@@ -842,9 +846,10 @@ def _finish_part_mesh(bm, smooth, tile=None, around=None):
     bmesh.ops.triangulate(bm, faces=bm.faces)
 
 
-def _add_part(self, name, color, build, shader="KSP/Diffuse", collider=True, smooth=False, metal=0.0, gloss=None, mat=None, around=None, group=None):
+def _add_part(self, name, color, build, shader="KSP/Diffuse", collider=True, smooth=False, metal=0.0, gloss=None, mat=None, around=None, group=None, own_uv=False):
     """A building part: build(bm) fills a bmesh. group: a group (add_group) it belongs to. around: (x, y) of the axis of a round upright part, its texture runs
-    around it. mat: a material of the library (materials.py: "Concrete", "Panels",
+    around it. own_uv: build has set the UVs itself, in meters (turned, sloped or bent shapes: scifi.octagon,
+    scifi.sweep_uvs), instead of the projection along the axes. mat: a material of the library (materials.py: "Concrete", "Panels",
     ...; colour tints it, box-projected UVs); else metal / gloss: a flat PBR material (0..1; gloss None: the shader's
     default smoothness). collider: True a convex mesh collider of the part's hull, "mesh" a
     mesh collider of the part itself (for shapes a hull would fill in, like a bent tunnel), False none."""
@@ -852,7 +857,7 @@ def _add_part(self, name, color, build, shader="KSP/Diffuse", collider=True, smo
     build(bm)
     hull_source = bm.copy() if collider is True else None
     lib = materials.MATERIALS.get(mat) if mat and self.pbr else None
-    _finish_part_mesh(bm, smooth, lib["tile"] if lib else None, around)
+    _finish_part_mesh(bm, smooth, lib["tile"] if lib else None, around, own_uv)
     if collider == "mesh":
         mesh_col = bm.copy()
     obj = _mesh_object(name, bm, self.root)

@@ -79,8 +79,8 @@ def tube_profile(scale=1.0, segments=12):
     return pts
 
 
-def straight_tube(bm, a, b, prof, z0=T):
-    """the profile swept from a to b (x, y), closed (floor and caps)"""
+def straight_tube(bm, a, b, prof, z0=T, u0=0.0, v0=0.0):
+    """the profile swept from a to b (x, y), closed (floor and caps), with its own UVs (from u0, v0; own_uv=True)"""
     a, b = np.array(a, float), np.array(b, float)
     t = (b - a) / np.linalg.norm(b - a)
     n = np.array((t[1], -t[0]))
@@ -92,6 +92,7 @@ def straight_tube(bm, a, b, prof, z0=T):
     bm.faces.new((ra[m - 1], rb[m - 1], rb[0], ra[0]))
     bm.faces.new(list(reversed(ra)))
     bm.faces.new(rb)
+    sf.sweep_uvs(bm, rings, prof, [0.0, float(np.linalg.norm(b - a))], u0, v0)
 
 
 # the dome's lattice: rings of points at these elevations (degrees), every other ring turned by half a step
@@ -213,15 +214,17 @@ def add_dome(s, radius, height, accent, wall=1.2, glass=GLASS):
         start = math.degrees(math.atan2(towards[1], towards[0])) + 22.5
         c = (pod[0], pod[1], T)
 
-        def turned(part, color, profile, closed=False, **kw):
-            s.add_part(name + part, color, lambda bm: sf.lathe(bm, c, profile, 8, start=start, closed=closed), group=group, **kw)
+        def turned(part, color, profile, closed=False, style="pod", **kw):
+            s.add_part(name + part, color, lambda bm: sf.octagon(bm, c, profile, start, style, closed), group=group, own_uv=True, **kw)
         turned("", sf.HULL, [(0, 0), (4.3, 0), (4.7, 1.5), (4.7, 3.3), (3.5, 4.7), (0, 4.7)], mat="Hull")
-        turned("_band", accent, sf.ring_profile(4.3, 4.85, 3.0, 3.45, 0.08), True, mat="Hull", collider=False)
+        turned("_band", accent, sf.ring_profile(4.3, 4.85, 3.0, 3.45, 0.08), True, "band", mat="Hull", collider=False)
         turned("_light", LIGHTS, sf.ring_profile(4.3, 4.82, 2.72, 2.9), True, shader="KSP/Unlit", collider=False)
-        turned("_hatch", sf.MECH_DARK, [(2.6, 4.5), (2.6, 4.95), (2.2, 5.15), (0, 5.15)], mat="Mech", collider=False)
-        turned("_window", (1, 1, 1), [(1.7, 5.0), (1.5, 5.6), (0, 5.8)], mat="Glazing", collider=False)
+        turned("_hatch", sf.MECH_DARK, [(2.6, 4.5), (2.6, 4.95), (2.2, 5.15), (0, 5.15)], style="vents", mat="Mech", collider=False)
+        # a lantern: one lit pane on every side under a dark lid
+        turned("_window", (1, 1, 1), [(1.7, 5.0), (1.5, 5.6), (0, 5.6)], style="lantern", mat="Glazing", collider=False)
+        turned("_lid", sf.MECH_DARK, [(0, 5.55), (1.66, 5.55), (1.66, 5.67), (1.35, 5.8), (0, 5.8)], style="plate", mat="Mech", collider=False)
         inside = towards * (radius - 1.5)
-        s.add_part("passage%d" % (k // 2), sf.HULL, lambda bm, a=pod, b=inside: straight_tube(bm, a, b, tube_profile()), mat="Hull", group=group)
+        s.add_part("passage%d" % (k // 2), sf.HULL, lambda bm, a=pod, b=inside: straight_tube(bm, a, b, tube_profile()), mat="Hull", group=group, own_uv=True)
     return z0
 
 
@@ -233,10 +236,12 @@ def _airlock(s, k, port, normal, inner_end, accent, pod):
     light, a ring in the accent colour behind it"""
     group = s.add_group("airlock_%02d" % k, (port[0], port[1], T), pod)
     # the tube ends inside the door frame: its end cap on the frame's would flicker (z-fighting)
-    s.add_part("airlock%02d" % k, sf.HULL, lambda bm, a=inner_end, b=port - normal * 0.3: straight_tube(bm, a, b, tube_profile()), mat="Hull", group=group)
-    for part, color, lo, hi, scale, kw in (("frame", sf.MECH_DARK, 0.9, 0.0, 1.13, dict(mat="Mech")), ("ring", accent, 1.7, 0.95, 1.08, dict(mat="Hull")),
-                                           ("light", LIGHTS, 0.62, 0.38, 1.17, dict(shader="KSP/Unlit"))):
-        s.add_part("airlock%02d_%s" % (k, part), color, lambda bm, lo=lo, hi=hi, scale=scale: straight_tube(bm, port - normal * lo, port - normal * hi, tube_profile(scale)), collider=False, group=group, **kw)
+    s.add_part("airlock%02d" % k, sf.HULL, lambda bm, a=inner_end, b=port - normal * 0.3: straight_tube(bm, a, b, tube_profile()), mat="Hull", group=group, own_uv=True)
+    # (u0, v0: the frame gets the map's column of slots and plates, the ring the inside of a panel without seams along it)
+    for part, color, lo, hi, scale, uv0, kw in (("frame", sf.MECH_DARK, 0.9, 0.0, 1.13, (1.53, 0.0), dict(mat="Mech")), ("ring", accent, 1.7, 0.95, 1.08, (1.4, 2.1), dict(mat="Hull")),
+                                           ("light", LIGHTS, 0.62, 0.38, 1.17, (0.0, 0.0), dict(shader="KSP/Unlit"))):
+        s.add_part("airlock%02d_%s" % (k, part), color, lambda bm, lo=lo, hi=hi, scale=scale, uv0=uv0: straight_tube(bm, port - normal * lo, port - normal * hi, tube_profile(scale), u0=uv0[0], v0=uv0[1]),
+                   collider=False, group=group, own_uv=True, **kw)
 
 
 def _enter(p, d, r):

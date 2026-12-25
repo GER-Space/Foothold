@@ -84,8 +84,9 @@ def path_arc(i, j, step=0.25):
     return out
 
 
-def sweep(bm, path, prof, closed=True):
-    """the profile along the path; closed: floor and end caps (a solid tube)"""
+def sweep(bm, path, prof, closed=True, u0=0.0, v0=0.0, repeat=None, arch=True):
+    """the profile along the path; closed: floor and end caps (a solid tube). UVs of its own along the path (own_uv=True),
+    repeat: stretched to whole multiples of this length (m), so pieces next to each other go on in the same place"""
     rings = []
     for p, t in path:
         n = np.array((t[1], -t[0]))          # to the right of the path
@@ -99,6 +100,11 @@ def sweep(bm, path, prof, closed=True):
     if closed:
         bm.faces.new(list(reversed(rings[0])))
         bm.faces.new(rings[-1])
+    along = [0.0]
+    for a, b in zip(path, path[1:]):
+        along.append(along[-1] + float(np.linalg.norm(b[0] - a[0])))
+    stretch = max(1, round(along[-1] / repeat)) * repeat / along[-1] if repeat else 1.0
+    sf.sweep_uvs(bm, rings, prof, along, u0, v0, stretch, arch)
 
 
 def path_length(path):
@@ -157,22 +163,23 @@ def make(name, paths, hub=False, title="", description="", variants=None, hidden
     s.save_mask(top * 0, top * 0, blue)
 
     for k, path in enumerate(paths):
-        s.add_part("tube%d" % k, sf.HULL, lambda bm, path=path: sweep(bm, path, profile()), collider="mesh", smooth=True, mat="Hull")
+        s.add_part("tube%d" % k, sf.HULL, lambda bm, path=path: sweep(bm, path, profile(), repeat=8.0), collider="mesh", smooth=True, mat="Hull", own_uv=True)
         for r, rib in enumerate(ribs(path)):
-            s.add_part("rib%d_%d" % (k, r), sf.MECH_DARK, lambda bm, rib=rib: sweep(bm, rib, profile(1.08)), collider=False, mat="Mech")
+            s.add_part("rib%d_%d" % (k, r), sf.MECH_DARK, lambda bm, rib=rib: sweep(bm, rib, profile(1.08), u0=1.85), collider=False, mat="Mech", own_uv=True)
         # a ribbon of windows on both shoulders, light along the walls
         for side, (a0, a1) in enumerate(((22, 58), (122, 158))):
-            s.add_part("window%d_%d" % (k, side), (1, 1, 1), lambda bm, path=path, a0=a0, a1=a1: sweep(bm, path, band_profile(a0, a1, -0.05, 0.12)), collider=False, mat="Glazing", smooth=True)
+            s.add_part("window%d_%d" % (k, side), (1, 1, 1), lambda bm, path=path, a0=a0, a1=a1: sweep(bm, path, band_profile(a0, a1, -0.05, 0.12), repeat=8.0, arch=False), collider=False, mat="Glazing", smooth=True, own_uv=True)
         for side, strip in enumerate(light_strips()):
             s.add_part("light%d_%d" % (k, side), sf.LED, lambda bm, path=path, strip=strip: sweep(bm, path, strip), shader="KSP/Unlit", collider=False)
     if hub:
         # the hub: an eight-sided pod like the domes' entrance pods
-        for part, color, prof, closed, kw in (
-                ("", sf.HULL, [(0, 0), (3.6, 0), (4.0, 1.4), (4.0, 3.0), (2.9, 4.2), (0, 4.2)], False, dict(mat="Hull")),
-                ("_light", sf.LED, sf.ring_profile(3.6, 4.12, 2.72, 2.9), True, dict(shader="KSP/Unlit", collider=False)),
-                ("_hatch", sf.MECH_DARK, [(2.2, 4.0), (2.2, 4.45), (1.8, 4.65), (0, 4.65)], False, dict(mat="Mech", collider=False)),
-                ("_window", (1, 1, 1), [(1.4, 4.5), (1.2, 5.05), (0, 5.2)], False, dict(mat="Glazing", collider=False))):
-            s.add_part("hub" + part, color, lambda bm, prof=prof, closed=closed: sf.lathe(bm, (0, 0, T), prof, 8, start=22.5, closed=closed), **kw)
+        for part, color, prof, closed, style, kw in (
+                ("", sf.HULL, [(0, 0), (3.6, 0), (4.0, 1.4), (4.0, 3.0), (2.9, 4.2), (0, 4.2)], False, "pod", dict(mat="Hull")),
+                ("_light", sf.LED, sf.ring_profile(3.6, 4.12, 2.72, 2.9), True, "band", dict(shader="KSP/Unlit", collider=False)),
+                ("_hatch", sf.MECH_DARK, [(2.2, 4.0), (2.2, 4.45), (1.8, 4.65), (0, 4.65)], False, "vents", dict(mat="Mech", collider=False)),
+                ("_window", (1, 1, 1), [(1.4, 4.5), (1.2, 5.05), (0, 5.05)], False, "lantern", dict(mat="Glazing", collider=False)),
+                ("_lid", sf.MECH_DARK, [(0, 5.0), (1.36, 5.0), (1.36, 5.12), (1.05, 5.24), (0, 5.24)], False, "plate", dict(mat="Mech", collider=False))):
+            s.add_part("hub" + part, color, lambda bm, prof=prof, closed=closed, style=style: sf.octagon(bm, (0, 0, T), prof, 22.5, style, closed), own_uv=True, **kw)
     s.finish(title=title, description=description, variants=variants, hidden=hidden)
     return s
 
