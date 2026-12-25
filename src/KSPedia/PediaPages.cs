@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using KerbalKonstructs.UIKit;
 
 namespace Foothold.KSPedia
 {
@@ -9,13 +10,11 @@ namespace Foothold.KSPedia
     /// Foothold's KSPedia pages: what the mod does, and what its buildings cost, need and make. All numbers come from
     /// the loaded configs (Buildings.cfg, Settings.cfg, LifeSupport.cfg), so the pages are right after a change of the
     /// balance, with patches and with other mods' buildings.
+    /// The chapter goes into KSPedia through Kerbal Konstructs (API.AddKSPediaChapter, see FootholdStartup), which draws
+    /// the pages (KerbalKonstructs.UIKit.PediaCanvas).
     /// </summary>
-    public class PediaPage
+    public class PediaPage : KerbalKonstructs.UIKit.PediaPage
     {
-        public string name;
-        public string title;
-        public Action<PediaCanvas> draw;
-
         private const PediaCanvas.Align Left = PediaCanvas.Align.Left, Center = PediaCanvas.Align.Center, Right = PediaCanvas.Align.Right;
         private const float Margin = 32f, Full = PediaCanvas.Width - 2f * Margin, Top = 88f;
         private const int CostRows = 20;

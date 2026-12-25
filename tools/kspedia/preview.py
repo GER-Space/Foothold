@@ -1,9 +1,11 @@
 """
-Pictures of Foothold's KSPedia pages without starting KSP: compiles the mod's page code (src/KSPedia) with Preview.cs,
-runs it on the configs in GameData and photographs the pages with a browser. Fonts differ a little from KSP's.
+Pictures of Foothold's KSPedia pages without starting KSP: compiles the mod's page code (src/KSPedia) and the canvas
+it draws on (Kerbal Konstructs' src/UIKit/PediaCanvas.cs) with Preview.cs, runs it on the configs in GameData and
+photographs the pages with a browser. Fonts differ a little from KSP's.
 
     python tools/kspedia/preview.py --managed <KSP_x64_Data/Managed> --csc <csc.dll of a .NET SDK>
         --resources <CommunityResourcePack/CommonResources.cfg> --out <folder> [--life-support Built-in]
+        [--kk <Kerbal Konstructs checkout, default: Kerbal-Konstructs next to this repo>]
 
 Needs a .NET SDK, and Playwright with Chrome.
 """
@@ -16,7 +18,7 @@ import subprocess
 from playwright.sync_api import sync_playwright
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-SOURCES = ["KSPedia/PediaCanvas.cs", "KSPedia/PediaPages.cs", "Config/BuildingDefinition.cs", "Config/FootholdSettings.cs", "LifeSupport/LifeSupport.cs", "Grid/Footprint.cs", "Grid/HexCoord.cs", "Log.cs"]
+SOURCES = ["KSPedia/PediaFacts.cs", "KSPedia/PediaPages.cs", "Config/BuildingDefinition.cs", "Config/FootholdSettings.cs", "LifeSupport/LifeSupport.cs", "Grid/Footprint.cs", "Grid/HexCoord.cs", "Log.cs"]
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--managed", required=True)
@@ -24,7 +26,11 @@ parser.add_argument("--csc", required=True)
 parser.add_argument("--resources", required=True)
 parser.add_argument("--out", required=True)
 parser.add_argument("--life-support", default="Built-in")
+parser.add_argument("--kk", default=os.path.join(REPO, "..", "Kerbal-Konstructs"))
 args = parser.parse_args()
+canvas = os.path.join(args.kk, "src", "UIKit", "PediaCanvas.cs")
+if not os.path.exists(canvas):
+    parser.error("no %s: give the Kerbal Konstructs checkout with --kk" % canvas)
 os.makedirs(args.out, exist_ok=True)
 for old in glob.glob(os.path.join(args.out, "*.html")):
     os.remove(old)
@@ -32,7 +38,7 @@ for old in glob.glob(os.path.join(args.out, "*.html")):
 program = os.path.join(args.out, "Preview.dll")
 subprocess.run(["dotnet", args.csc, "-nologo", "-nostdlib", "-noconfig", "-langversion:latest", "-nowarn:CS1701,CS1702,CS0649", "-target:exe", "-out:" + program]
                + ["-r:" + dll for dll in glob.glob(os.path.join(args.managed, "*.dll"))]
-               + [os.path.join(REPO, "src", s) for s in SOURCES] + [os.path.join(REPO, "tools", "kspedia", "Preview.cs")], check=True)
+               + [os.path.join(REPO, "src", s) for s in SOURCES] + [canvas, os.path.join(REPO, "tools", "kspedia", "Preview.cs")], check=True)
 with open(os.path.join(args.out, "Preview.runtimeconfig.json"), "w") as f:
     json.dump({"runtimeOptions": {"tfm": "net8.0", "framework": {"name": "Microsoft.NETCore.App", "version": "8.0.0"}}}, f)
 for dll in ("Assembly-CSharp.dll", "Assembly-CSharp-firstpass.dll", "UnityEngine.CoreModule.dll", "UnityEngine.dll"):
