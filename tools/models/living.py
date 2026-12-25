@@ -78,7 +78,7 @@ def core(start):
 
     # the command tower: glazed floors between white decks, a flared cab on a stem, the mast under the crown
     def turned(name, color, profile, closed=False, n=24, **kw):
-        s.add_part(name, color, lambda bm: lathe(bm, (0, 0, T), profile, n, closed=closed), around=O if kw.get("mat") in ("Hull", "Glazing", "Mech") else None, **kw)
+        s.add_part(name, color, lambda bm: lathe(bm, (0, 0, T), profile, n, closed=closed), around=O if kw.get("mat") in ("Hull", "Glazing", "Mech") and n > 12 else None, **kw)
     turned("plinth", MECH_DARK, [(7.4, 0), (7.0, 0.6), (0, 0.6)], mat="Mech")
     turned("lobby", (1, 1, 1), [(6.2, 0.6), (6.2, 3.2), (0, 3.2)], mat="Glazing")
     turned("deck1", HULL, [(0, 3.2), (7.2, 3.2), (7.6, 3.6), (7.4, 4.3), (6.6, 4.6), (0, 4.6)], mat="Hull")

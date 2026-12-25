@@ -40,16 +40,16 @@ def crate(s, band):
 CRATES = [
     ("Foothold_FoodCrate", (0.25, 0.7, 0.25), "Food Crate",
      "Food for colonists and crews. Holds the food of the installed life support mod (or built-in Food without one).",
-     [("Food", 400)], 0.15, 900),
+     [("Food", 400)], 0.15, 900, "survivability"),
     ("Foothold_MaterialCrate", (0.2, 0.4, 0.85), "Material Kit Crate",
      "Material kits for building colonies: construction sites take them from the crate (Deliver).",
-     [("MaterialKits", 600)], 0.15, 800),
+     [("MaterialKits", 600)], 0.15, 800, "generalConstruction"),
     ("Foothold_PartsCrate", (0.95, 0.5, 0.1), "Ship Parts Crate",
      "Ship parts, as colony workshops make them for off-world launches.",
-     [("RocketParts", 600)], 0.15, 800),
+     [("RocketParts", 600)], 0.15, 800, "advConstruction"),
 ]
 
-for name, band, title, description, resources, mass, cost in CRATES:
+for name, band, title, description, resources, mass, cost, tech in CRATES:
     s = fs.Static(name, side=1, folder=os.path.join("..", "Parts", "Containers"))
     crate(s, band)
     mu = export_object(s.root, os.path.join(OUT, name + ".mu"))
@@ -71,7 +71,7 @@ PART
 	node_stack_top = 0.0, %(half)s, 0.0, 0.0, 1.0, 0.0, 1
 	node_stack_bottom = 0.0, -%(half)s, 0.0, 0.0, -1.0, 0.0, 1
 	node_attach = 0.0, 0.0, -%(side)s, 0.0, 0.0, 1.0, 1
-	TechRequired = start
+	TechRequired = %(tech)s
 	entryCost = 0
 	cost = %(cost)d
 	category = Payload
@@ -92,6 +92,6 @@ PART
 	bulkheadProfiles = size1, srf
 	tags = foothold colony cargo crate container
 %(resources)s}
-""" % {"name": name, "half": H / 2, "side": W / 2, "cost": cost, "title": title, "description": description,
+""" % {"name": name, "half": H / 2, "side": W / 2, "cost": cost, "tech": tech, "title": title, "description": description,
        "mass": mass, "resources": resource_text})
     print("written:", name)

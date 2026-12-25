@@ -207,7 +207,7 @@ def refinery(start):
         c = (-20.0, y)
         r, z = 4.7, 6.6
         s.add_part("tank%d" % k, HULL, lambda bm, c=c: lathe(bm, (c[0], c[1], T), sf.sphere_profile(r, z, 14), 28), mat="Hull", smooth=True, around=c)
-        s.add_part("tank%d_band" % k, (CRIMSON, YELLOW, BLUE)[k], lambda bm, c=c: lathe(bm, (c[0], c[1], T), [(p + 0.12 if p > 1 else p, h) for p, h in sf.sphere_profile(r, z, 4, 22, 40)], 28), mat="Hull", smooth=True, collider=False)
+        s.add_part("tank%d_band" % k, (CRIMSON, YELLOW, BLUE)[k], lambda bm, c=c: lathe(bm, (c[0], c[1], T), [(p + 0.12 if p > 1 else p, h) for p, h in sf.sphere_profile(r, z, 4, 22, 40)], 28), mat="Hull", smooth=True, collider=False, around=c)
         s.add_part("tank%d_walk" % k, MECH_DARK, lambda bm, c=c: lathe(bm, (c[0], c[1], T), ring_profile(r - 0.3, r + 1.0, z - 0.2, z), 28, closed=True), mat="Grating", collider=False)
         s.add_part("tank%d_rail" % k, STEEL, lambda bm, c=c: lathe(bm, (c[0], c[1], T), ring_profile(r + 0.9, r + 0.98, z + 1.0, z + 1.08), 28, closed=True), mat="Metal", collider=False)
         s.add_part("tank%d_cradle" % k, MECH_DARK, lambda bm, c=c: lathe(bm, (c[0], c[1], T), [(0, 0), (4.6, 0), (4.3, 0.8), (3.0, 1.0), (2.6, 2.9), (0, 2.9)], 12), mat="Mech")
@@ -456,11 +456,11 @@ def hangar(start):
     cx, cy = 17.8, 2.0
     s.add_part("annex", HULL, lambda bm: loft(bm, [[(cx + x * k, cy - 6.5 + y * k, T + z) for x, y in ((-5.0, -7.5), (3.6, -7.5), (5.0, -6.0), (5.0, 5.2), (-5.0, 5.2))] for k, z in ((0.93, 0), (1.0, 2.2), (0.9, 4.4))]), mat="Hull")
     s.add_part("annex_glass", (1, 1, 1), lambda bm: loft(bm, [[(cx + x * k, cy - 6.5 + y * k, T + z) for x, y in ((-5.0, -7.5), (3.6, -7.5), (5.0, -6.0), (5.0, 5.2), (-5.0, 5.2))] for k, z in ((1.025, 2.0), (0.985, 3.3))]), mat="Glazing", collider=False)
-    s.add_part("stem", HULL, lambda bm: lathe(bm, (cx, cy, T), [(0, 0), (3.0, 0), (2.2, 2.4), (1.9, 11.0), (3.4, 12.6), (0, 12.6)], 8, start=22.5), mat="Hull", around=(cx, cy))
+    s.add_part("stem", HULL, lambda bm: lathe(bm, (cx, cy, T), [(0, 0), (3.0, 0), (2.2, 2.4), (1.9, 11.0), (3.4, 12.6), (0, 12.6)], 8, start=22.5), mat="Hull")
     s.add_part("stem_band", YELLOW, lambda bm: lathe(bm, (cx, cy, T), ring_profile(1.6, 2.2, 8.6, 9.8, 0.12), 8, closed=True, start=22.5), mat="Hull", collider=False)
-    s.add_part("cab", (1, 1, 1), lambda bm: lathe(bm, (cx, cy, T), [(0, 12.6), (3.4, 12.6), (4.3, 15.4), (0, 15.4)], 8, start=22.5), mat="Glazing", around=(cx, cy))
+    s.add_part("cab", (1, 1, 1), lambda bm: lathe(bm, (cx, cy, T), [(0, 12.6), (3.4, 12.6), (4.3, 15.4), (0, 15.4)], 8, start=22.5), mat="Glazing")
     s.add_part("cab_sill", MECH_DARK, lambda bm: lathe(bm, (cx, cy, T), ring_profile(3.0, 3.75, 12.3, 12.9, 0.12), 8, closed=True, start=22.5), mat="Mech", collider=False)
-    s.add_part("cab_roof", HULL, lambda bm: lathe(bm, (cx, cy, T), [(0, 15.4), (4.8, 15.4), (4.8, 15.8), (3.4, 16.5), (0, 16.5)], 8, start=22.5), mat="Hull", around=(cx, cy))
+    s.add_part("cab_roof", HULL, lambda bm: lathe(bm, (cx, cy, T), [(0, 15.4), (4.8, 15.4), (4.8, 15.8), (3.4, 16.5), (0, 16.5)], 8, start=22.5), mat="Hull")
     s.add_part("cab_light", LED, lambda bm: lathe(bm, (cx, cy, T), ring_profile(4.3, 4.95, 15.48, 15.68), 8, closed=True, start=22.5), shader="KSP/Unlit", collider=False)
     sf.dish(s, "dish", cx - 0.8, cy - 0.6, T + 16.5, 1.4, heading=120)
     sf.beacon(s, "beacon", cx + 1.6, cy + 1.2, T + 16.5, 4.0)
@@ -479,7 +479,7 @@ def fueldepot(start):
     s.add_part("basin_wall", HULL_GREY, lambda bm: lathe(bm, (c[0], c[1], T), [(17.2, -0.1), (16.5, 1.3), (15.9, 1.3), (15.6, -0.1)], 8, start=22.5, closed=True), mat="Hull", collider="mesh")
     s.add_part("basin_light", LED, lambda bm: lathe(bm, (c[0], c[1], T), ring_profile(16.05, 16.35, 1.25, 1.42), 8, start=22.5, closed=True), shader="KSP/Unlit", collider=False)
     # the service tower in the middle: decks, umbilical arms to the four tanks
-    s.add_part("tower", MECH_DARK, lambda bm: lathe(bm, (c[0], c[1], T), [(0, 0), (2.6, 0), (2.0, 1.4), (1.7, 19.0), (0, 19.0)], 8, start=22.5), mat="Mech", around=c)
+    s.add_part("tower", MECH_DARK, lambda bm: lathe(bm, (c[0], c[1], T), [(0, 0), (2.6, 0), (2.0, 1.4), (1.7, 19.0), (0, 19.0)], 8, start=22.5), mat="Mech")
     for k, z in enumerate((6.0, 12.2, 17.6)):
         s.add_part("deck%d" % k, HULL, lambda bm, z=z: lathe(bm, (c[0], c[1], T), ring_profile(1.5, 3.2, z, z + 0.7, 0.2), 8, start=22.5, closed=True), mat="Hull", collider=False)
         s.add_part("deck%d_light" % k, LED, lambda bm, z=z: lathe(bm, (c[0], c[1], T), ring_profile(1.5, 2.6, z - 0.2, z - 0.02), 8, start=22.5, closed=True), shader="KSP/Unlit", collider=False)
@@ -497,15 +497,15 @@ def fueldepot(start):
             s.add_part("tank%d_strut%d" % (k, j), HULL_GREY, lambda bm, b=b, t=t: taper(bm, polar(4.7, b, T + 0.1, t), polar(4.1, b, T + 6.6, t), (0.6, 0.9), (0.4, 0.45), (-math.sin(math.radians(b)), math.cos(math.radians(b)), 0)), mat="Hull", collider=False)
         for j, z in enumerate((6.4, 13.2)):
             s.add_part("tank%d_ring%d" % (k, j), MECH_DARK, lambda bm, z=z, t=t: lathe(bm, (t[0], t[1], T), ring_profile(3.8, 4.3, z, z + 0.5, 0.1), 28, closed=True), mat="Mech", collider=False)
-        s.add_part("tank%d_band" % k, VIOLET if k % 2 else BLUE, lambda bm, t=t: lathe(bm, (t[0], t[1], T), ring_profile(3.8, 4.14, 9.0, 11.4), 28, closed=True), mat="Hull", smooth=False, collider=False)
+        s.add_part("tank%d_band" % k, VIOLET if k % 2 else BLUE, lambda bm, t=t: lathe(bm, (t[0], t[1], T), ring_profile(3.8, 4.14, 9.0, 11.4), 28, closed=True), mat="Hull", smooth=False, collider=False, around=t)
         s.add_part("tank%d_vent" % k, MECH, lambda bm, t=t: lathe(bm, (t[0], t[1], T), [(0.9, 16.9), (0.9, 17.8), (0.45, 18.0), (0.45, 18.8), (0, 18.8)], 10), mat="Mech", collider=False)
         # arm at the upper deck, feed line at the foot
         s.add_part("arm%d" % k, HULL, lambda bm, a=a: taper(bm, polar(2.2, a, T + 12.55, c), polar(5.9, a, T + 12.55, c), (0.9, 0.7), (0.6, 0.6), (-math.sin(math.radians(a)), math.cos(math.radians(a)), 0)), mat="Hull", collider=False)
         s.add_part("feed%d" % k, STEEL, lambda bm, a=a: tube(bm, [polar(6.8, a, T + 1.0, c), polar(1.6, a, T + 1.0, c)], 0.35, 10), mat="Metal", collider=False)
     # monopropellant: two lying capsules in cradles
     for k, y in enumerate((-14.0, -7.4)):
-        s.add_part("mono%d" % k, HULL, lambda bm, y=y: lathe(bm, (17.0, y, T + 3.2), sf.capsule_profile(2.4, -6.4, 6.4, 0.7, 5), 24, axis='X'), mat="Hull", smooth=True)
-        s.add_part("mono%d_band" % k, YELLOW, lambda bm, y=y: lathe(bm, (17.0, y, T + 3.2), ring_profile(2.2, 2.54, -1.3, 1.3), 24, axis='X', closed=True), mat="Hull", collider=False)
+        s.add_part("mono%d" % k, HULL, lambda bm, y=y: lathe(bm, (17.0, y, T + 3.2), sf.capsule_profile(2.4, -6.4, 6.4, 0.7, 5), 24, axis='X'), mat="Hull", smooth=True, around=sf.axis_x((17.0, y, T + 3.2)))
+        s.add_part("mono%d_band" % k, YELLOW, lambda bm, y=y: lathe(bm, (17.0, y, T + 3.2), ring_profile(2.2, 2.54, -1.3, 1.3), 24, axis='X', closed=True), mat="Hull", collider=False, around=sf.axis_x((17.0, y, T + 3.2)))
         for x in (12.8, 21.2):
             s.add_part("mono%d_cradle%d" % (k, int(x)), MECH_DARK, lambda bm, x=x, y=y: loft(bm, [[(x + q, y + u, T + z) for u, z in ((-2.7, 0), (2.7, 0), (2.5, 2.9), (1.7, 1.45), (0, 0.75), (-1.7, 1.45), (-2.5, 2.9))] for q in (-0.5, 0.5)]), mat="Mech")
     # the pump house: a small hull between tanks and station

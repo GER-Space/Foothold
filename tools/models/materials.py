@@ -6,7 +6,7 @@ Every set has
     Foothold_Mat_<Name>_MG.png       R metal, A smoothness (_MetallicGlossMap; the shader's _Metallic / _Smoothness are 1)
     Foothold_Mat_<Name>_NRM.png      tangent space normal map (_BumpMap; KSP loads *_NRM as a normal map)
     Foothold_Mat_<Name>_Glow.png     light of its own (_EmissionMap), only sets with glow
-and repeats every `tile` meters. Parts get box-projected UVs in meters (foothold_static: uv by face normal), so the
+and repeats every `tile` meters. Parts get UVs in meters that lie on their surface (foothold_static._surface_uvs), so the
 textures keep their scale on every building. The PNGs are made by make_materials.py (OpenCV) into GameData/Foothold/
 Statics, next to the models: KSP finds a model's textures in its own folder.
 

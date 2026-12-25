@@ -232,6 +232,11 @@ def sweep_uvs(bm, rings, profile, along, u0=0.0, v0=0.0, stretch=1.0, arch=True)
             l[uv].uv = (u0 + u * stretch, v0 + v)
 
 
+def axis_x(center):
+    """the frame of a lathe with axis='X' (for add_part's around)"""
+    return Matrix.Translation(Vector(center)) @ Matrix.Rotation(math.radians(90), 4, 'Y')
+
+
 def ring_profile(r0, r1, z0, z1, c=0.0):
     """a ring's cross-section for lathe(closed=True), corners chamfered by c"""
     if c <= 0:
@@ -492,7 +497,7 @@ def dish(s, name, x, y, z, radius=1.8, heading=0.0, lift=40.0):
     m = Matrix.Translation((x, y, z + radius * 0.75)) @ Matrix.Rotation(math.radians(heading), 4, 'Z') @ Matrix.Rotation(math.radians(90 - lift), 4, 'Y')
     curve = [(radius * k / 6, 0.32 * radius * (k / 6) ** 2) for k in range(7)]
     back = [(r, h - 0.1) for r, h in reversed(curve)]
-    s.add_part(name, HULL, lambda bm: lathe(bm, None, curve + back, 20, matrix=m), mat="Hull", smooth=True, collider=False)
+    s.add_part(name, HULL, lambda bm: lathe(bm, None, curve + back, 20, matrix=m), mat="Hull", smooth=True, collider=False, around=m)
 
     def mount(bm):
         lathe(bm, (x, y, z), [(0, 0), (0.6, 0), (0.45, radius * 0.7), (0, radius * 0.7)], 8)

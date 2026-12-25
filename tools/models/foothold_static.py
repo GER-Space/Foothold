@@ -24,6 +24,7 @@ Usage in a model script:
     s.finish(title=..., description=...)
 """
 import argparse
+import heapq
 import math
 import os
 import sys
@@ -798,18 +799,166 @@ def _box_uvs(bm, uv, tile):
             l[uv].uv = (u / tile, v / tile)
 
 
+def _surface_uvs(bm, uv, tile):
+    """UVs in meters / tile that lie flat on every surface, however it is turned or sloped: no stretch, no slant.
+
+    Every flat patch gets a frame of its own: upright (v up the slope) when its edges run that way, else along its
+    longest edges (a leaning leg, a brace). Patches that go on around a shallow edge (curved fronts, chamfers, the
+    canted walls of a hall) continue the texture across it. What stands square to the axes keeps its place on the map
+    (x / y / z in meters), so walls of different parts still line up."""
+    bm.faces.ensure_lookup_table()
+    bm.faces.index_update()
+    fold = math.cos(math.radians(40))
+    patch_of = [-1] * len(bm.faces)
+    patches = []
+    for f in bm.faces:
+        if patch_of[f.index] >= 0:
+            continue
+        k, stack, faces = len(patches), [f], []
+        patch_of[f.index] = k
+        while stack:
+            g = stack.pop()
+            faces.append(g)
+            for e in g.edges:
+                for h in e.link_faces:
+                    if patch_of[h.index] < 0 and h.normal.dot(f.normal) > 0.99995:
+                        patch_of[h.index] = k
+                        stack.append(h)
+        patches.append(faces)
+
+    up_axis = Vector((0, 0, 1))
+    frames, links, areas = [], [[] for _ in patches], []
+    for k, faces in enumerate(patches):
+        n = max(faces, key=lambda f: f.calc_area()).normal.copy()
+        areas.append(sum(f.calc_area() for f in faces))
+        rim = []
+        for f in faces:
+            for e in f.edges:
+                others = [patch_of[h.index] for h in e.link_faces if patch_of[h.index] != k]
+                if others or len(e.link_faces) == 1:
+                    rim.append(e.verts[1].co - e.verts[0].co)
+                for o in others:
+                    links[k].append((o, e))
+        flat = abs(n.z) > 0.985
+        right = Vector((1, 0, 0)) if flat else up_axis.cross(n).normalized()
+        if flat:
+            right = (right - n * right.dot(n)).normalized()
+        up = n.cross(right)
+        # the direction the patch's edges run in, modulo 90 degrees
+        votes = {}
+        total = 0.0
+        for d in rim:
+            length = d.length
+            if length > 1e-4:
+                a = math.degrees(math.atan2(d.dot(up), d.dot(right))) % 90
+                votes.setdefault(round(a / 3) % 30, []).append((length, a))
+                total += length
+        square = sum(l for key in (29, 0, 1) for l, _ in votes.get(key, []))
+        upright = True
+        if votes and square < 0.4 * total:
+            best = max(votes, key=lambda key: sum(l for l, _ in votes[key]))
+            weight = sum(l for l, _ in votes[best])
+            if weight > 0.45 * total:
+                a = math.radians(sum(l * x for l, x in votes[best]) / weight)
+                right, up = right * math.cos(a) + up * math.sin(a), up * math.cos(a) - right * math.sin(a)
+                # v along the long way, as on an upright post
+                along = [sum(abs(d.dot(axis)) for d in rim) for axis in (right, up)]
+                if along[0] > along[1] and abs(right.z) > 0.2:
+                    right, up = -up, right
+                if up.z < -1e-4:
+                    right, up = -right, -up
+                upright = False
+        frames.append([n, right, up, flat, upright])
+
+    offsets = [None] * len(patches)
+    for seed in sorted(range(len(patches)), key=lambda k: -areas[k]):
+        if offsets[seed] is not None:
+            continue
+        n, right, up, flat, upright = frames[seed]
+        points = [v.co for f in patches[seed] for v in f.verts]
+        u0, v0 = -min(p.dot(right) for p in points), -min(p.dot(up) for p in points)
+        if upright and max(abs(right.x), abs(right.y)) > 0.9999:
+            u0 = 0.0                            # in line with the axes: where the wall is
+        if upright:
+            v0 = 0.0 if flat else v0 + min(p.z for p in points)
+        offsets[seed] = (u0, v0)
+        queue = [seed]
+        while queue:
+            k = queue.pop(0)
+            n, right, up, flat, upright = frames[k]
+            for o, e in sorted(links[k], key=lambda x: -x[1].calc_length()):
+                if offsets[o] is not None or frames[o][0].dot(n) < fold:
+                    continue
+                no, ro, uo, flat_o, upright_o = frames[o]
+                if flat != flat_o:
+                    continue
+                if not (upright and upright_o):
+                    # the turn of the frame that goes on most like this one
+                    ro, uo = max(((ro, uo), (uo, -ro), (-ro, -uo), (-uo, ro)), key=lambda x: x[0].dot(right) + x[1].dot(up))
+                    frames[o][1], frames[o][2] = ro, uo
+                m = (e.verts[0].co + e.verts[1].co) / 2
+                offsets[o] = (m.dot(right) + offsets[k][0] - m.dot(ro), m.dot(up) + offsets[k][1] - m.dot(uo))
+                queue.append(o)
+    for k, faces in enumerate(patches):
+        n, right, up, _, _ = frames[k]
+        u0, v0 = offsets[k]
+        for f in faces:
+            for l in f.loops:
+                p = l.vert.co
+                l[uv].uv = ((p.dot(right) + u0) / tile, (p.dot(up) + v0) / tile)
+
+
 def _round_uvs(bm, uv, tile, center):
-    """UVs for round upright parts: around center (x, y) in whole repeats of the tile, up in meters; tops from above"""
+    """UVs for round parts: around center (x, y) in whole repeats of the tile, up along the surface in meters (the
+    slope of a cone, the curve of a dome); flat rings too, discs from above, the ends of an arc from the side.
+    center: also a matrix, for a part turned around its z axis (a dish, a lying tank)"""
+    if isinstance(center, Matrix):
+        bm.transform(center.inverted())
+        bm.normal_update()
+        _round_uvs(bm, uv, tile, (0.0, 0.0))
+        bm.transform(center)
+        bm.normal_update()
+        return
     cx, cy = center
     radius = max((math.hypot(v.co.x - cx, v.co.y - cy) for v in bm.verts), default=1.0)
     turns = max(1, round(2 * math.pi * radius / tile))
+    # the way along the profile from the lowest ring up
+    ring = lambda v: (round(math.hypot(v.co.x - cx, v.co.y - cy), 2), round(v.co.z, 2))
+    nodes = {}
+    for e in bm.edges:
+        a, b = ring(e.verts[0]), ring(e.verts[1])
+        nodes.setdefault(a, set())
+        nodes.setdefault(b, set())
+        if a != b:
+            nodes[a].add(b)
+            nodes[b].add(a)
+    way = {}
+    if nodes:
+        low = min(n[1] for n in nodes)
+        start = max(n for n in nodes if n[1] <= low + 0.02)
+        heap = [(start[1], start)]
+        while heap:
+            d, n = heapq.heappop(heap)
+            if n in way:
+                continue
+            way[n] = d
+            for o in nodes[n]:
+                if o not in way:
+                    heapq.heappush(heap, (d + math.hypot(o[0] - n[0], o[1] - n[1]), o))
     for f in bm.faces:
-        if abs(f.normal.z) > 0.8:
+        inner = min(math.hypot(v.co.x - cx, v.co.y - cy) for v in f.verts)
+        outer = max(math.hypot(v.co.x - cx, v.co.y - cy) for v in f.verts)
+        if abs(f.normal.z) > 0.8 and inner < 0.55 * outer or outer < 0.35 * radius:
             for l in f.loops:
                 l[uv].uv = (l.vert.co.x / tile, l.vert.co.y / tile)
             continue
         m = f.calc_center_median()
         middle = math.atan2(m.y - cy, m.x - cx)
+        if abs(f.normal.x * math.sin(middle) - f.normal.y * math.cos(middle)) > 0.9:
+            for l in f.loops:
+                p = l.vert.co
+                l[uv].uv = ((math.hypot(p.x - cx, p.y - cy) - inner) / tile, p.z / tile)
+            continue
         for l in f.loops:
             p = l.vert.co
             if math.hypot(p.x - cx, p.y - cy) < 1e-4:
@@ -817,10 +966,10 @@ def _round_uvs(bm, uv, tile, center):
             else:
                 a = math.atan2(p.y - cy, p.x - cx)
                 a = middle + (a - middle + math.pi) % (2 * math.pi) - math.pi      # the seam at 180 degrees
-            l[uv].uv = (a / (2 * math.pi) * turns, p.z / tile)
+            l[uv].uv = (a / (2 * math.pi) * turns, way.get(ring(l.vert), p.z) / tile)
 
 
-def _finish_part_mesh(bm, smooth, tile=None, around=None, own_uv=False):
+def _finish_part_mesh(bm, smooth, tile=None, around=None, own_uv=False, natural=False):
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.001)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     if smooth:
@@ -837,8 +986,10 @@ def _finish_part_mesh(bm, smooth, tile=None, around=None, own_uv=False):
         bm.normal_update()
         if around is not None:
             _round_uvs(bm, uv, tile, around)
+        elif natural:
+            _box_uvs(bm, uv, tile)              # grass and soil have no direction
         else:
-            _box_uvs(bm, uv, tile)
+            _surface_uvs(bm, uv, tile)
     else:
         for f in bm.faces:
             for l in f.loops:
@@ -847,17 +998,17 @@ def _finish_part_mesh(bm, smooth, tile=None, around=None, own_uv=False):
 
 
 def _add_part(self, name, color, build, shader="KSP/Diffuse", collider=True, smooth=False, metal=0.0, gloss=None, mat=None, around=None, group=None, own_uv=False):
-    """A building part: build(bm) fills a bmesh. group: a group (add_group) it belongs to. around: (x, y) of the axis of a round upright part, its texture runs
+    """A building part: build(bm) fills a bmesh. group: a group (add_group) it belongs to. around: (x, y) of the axis of a round upright part (or a matrix, see _round_uvs), its texture runs
     around it. own_uv: build has set the UVs itself, in meters (turned, sloped or bent shapes: scifi.octagon,
-    scifi.sweep_uvs), instead of the projection along the axes. mat: a material of the library (materials.py: "Concrete", "Panels",
-    ...; colour tints it, box-projected UVs); else metal / gloss: a flat PBR material (0..1; gloss None: the shader's
+    scifi.sweep_uvs), instead of _surface_uvs. mat: a material of the library (materials.py: "Concrete", "Panels",
+    ...; colour tints it, UVs in meters on the surface); else metal / gloss: a flat PBR material (0..1; gloss None: the shader's
     default smoothness). collider: True a convex mesh collider of the part's hull, "mesh" a
     mesh collider of the part itself (for shapes a hull would fill in, like a bent tunnel), False none."""
     bm = bmesh.new()
     build(bm)
     hull_source = bm.copy() if collider is True else None
     lib = materials.MATERIALS.get(mat) if mat and self.pbr else None
-    _finish_part_mesh(bm, smooth, lib["tile"] if lib else None, around, own_uv)
+    _finish_part_mesh(bm, smooth, lib["tile"] if lib else None, around, own_uv, mat in ("Lawn", "Soil"))
     if collider == "mesh":
         mesh_col = bm.copy()
     obj = _mesh_object(name, bm, self.root)
