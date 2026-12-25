@@ -1,6 +1,6 @@
 """
 Foothold decoration: small statics that stand anywhere, also in outposts without a colony (requiresColony = false).
-They have no platform; their feet go half a meter into the ground, so they stand on a slope without a gap.
+They have no platform; their feet go into the ground, so they stand on a slope without a gap.
 
     Foothold_RunwayLight_S   an elevated runway edge light as on real airfields: a base plate on a concrete pad, a thin
                              yellow breakaway post, a yellow lamp holder with a clamp ring, a ribbed clear glass dome;
@@ -27,7 +27,8 @@ import scifi as sf  # noqa: E402
 from scifi import BLUE, HULL, LED, MECH_DARK, STEEL, WARM, YELLOW, lathe, ring_profile, taper  # noqa: E402
 
 O = (0, 0, 0)
-DEEP = 0.5                      # how far the feet go into the ground
+DEEP = 0.15                     # how far the lights' feet go into the ground (no more: KK's preview pictures show it)
+DEEP_FLAG = 0.3
 
 
 def edge_light(name, lamp, glass, title, description):
@@ -89,7 +90,7 @@ def cloth(u, v):
 def flag():
     s = fs.Static("Foothold_Flag_S", side=1, folder="Decoration")
     s.preview_ground = 0.0
-    s.add_part("foot", MECH_DARK, lambda bm: sf.octagon(bm, O, [(0, -DEEP), (1.15, -DEEP), (1.15, 0.12), (0.98, 0.26), (0, 0.26)], style="plate"), mat="Mech", own_uv=True)
+    s.add_part("foot", MECH_DARK, lambda bm: sf.octagon(bm, O, [(0, -DEEP_FLAG), (1.15, -DEEP_FLAG), (1.15, 0.12), (0.98, 0.26), (0, 0.26)], style="plate"), mat="Mech", own_uv=True)
     s.add_part("foot_light", LED, lambda bm: lathe(bm, O, ring_profile(0.84, 0.93, 0.22, 0.33), 8, start=22.5, closed=True), shader="KSP/Unlit", collider=False)
     s.add_part("socket", HULL, lambda bm: lathe(bm, O, [(0.52, 0.2), (0.52, 0.42), (0.36, 0.62), (0.22, 1.25), (0, 1.25)], 8, start=22.5), gloss=0.55)
     s.add_part("socket_band", BLUE, lambda bm: lathe(bm, O, ring_profile(0.4, 0.56, 0.3, 0.42, 0.03), 8, start=22.5, closed=True), gloss=0.5, collider=False)
@@ -167,7 +168,7 @@ def flag():
 
 
 # each static starts a new scene: render before making the next
-for make, name, shots in ((runway_light, "runway_light", (1.05, -1.2, 0.8)), (taxiway_light, "taxiway_light", (1.05, -1.2, 0.8)), (flag, "flag", (5.0, -15, 3.2))):
+for make, name, shots in ((runway_light, "runwaylight", (1.05, -1.2, 0.8)), (taxiway_light, "taxiwaylight", (1.05, -1.2, 0.8)), (flag, "flag", (5.0, -15, 3.2))):
     s = make()
     if args.render:
         s.render([(name, shots, {"flag": (1.2, 0, 4.4)}.get(name, (0, 0, 0.36)))] + ([("flag_foot", (2.6, -2.8, 1.9), (0.1, 0, 0.7))] if name == "flag" else []))

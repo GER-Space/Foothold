@@ -124,6 +124,8 @@ namespace Foothold
         /// <summary>The KK model (name of its STATIC config) this definition is for</summary>
         public string model;
         public string title;
+        /// <summary>What it is for, in a sentence or two (build catalog, KSPedia); null: what the config tells</summary>
+        public string description;
         /// <summary>The six-sided base: cells on each side (1 = 1 cell, 4 = 16, 5 = 25, 7 = 49; see Footprint)</summary>
         public int side = 1;
         /// <summary>A colony's core: it is founded with one, and buildings work when they're connected to one</summary>
@@ -196,6 +198,7 @@ namespace Foothold
                 return null;
             }
             definition.title = node.GetValue("title") ?? definition.name;
+            definition.description = node.GetValue("description");
             int radius = 0;
             if (node.TryGetValue("side", ref definition.side))
             {

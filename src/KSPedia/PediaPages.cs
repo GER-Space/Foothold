@@ -422,9 +422,14 @@ namespace Foothold.KSPedia
                 for (int i = 0; i < Math.Min(3, decoration.Count); i++)
                 {
                     c.Model(right + i * (w + 12f), y + 34f, w, w, decoration[i].model);
-                    c.Text(right + i * (w + 12f), y + 38f + w, w, 24f, decoration[i].title, 15f, Palette.Text, Center);
+                    c.Text(right + i * (w + 12f), y + 38f + w, w, 24f, decoration[i].title, 15f, Palette.Text, Center, true);
+                    if (!string.IsNullOrEmpty(decoration[i].description))
+                    {
+                        c.Text(right + i * (w + 12f), y + 62f + w, w, 92f, decoration[i].description, 13f, Palette.Muted, Center);
+                    }
                 }
-                c.Text(right, y + 66f + w, half, 40f, "Free, and finished as soon as it is placed.", 15f, Palette.Muted);
+                c.Text(right, y + 158f + w, half, 44f, "Free, and finished as soon as it is placed. One fits into each cell of the hex grid (" +
+                    N(FootholdSettings.cellEdge * Math.Sqrt(3d), "0") + " m apart).", 14f, Palette.Text);
             }
         }
 

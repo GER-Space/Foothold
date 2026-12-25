@@ -179,6 +179,7 @@ namespace Foothold
         private static string Describe(BuildingDefinition d)
         {
             List<string> lines = new List<string>();
+            if (!string.IsNullOrEmpty(d.description)) lines.Add(d.description);
             if (d.isCore) lines.Add("Founds a colony: buildings work when a road or tunnel connects them to it.");
             if (d.isConnector) lines.Add("Connects buildings to the core.");
             if (!d.requiresColony) lines.Add("Decoration: can stand anywhere, also at an outpost.");

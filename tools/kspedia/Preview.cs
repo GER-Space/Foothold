@@ -46,8 +46,8 @@ internal class HtmlCanvas : PediaCanvas
     public override void Model(float x, float y, float w, float h, string model)
     {
         string key = model.Replace("Foothold_", "").ToLowerInvariant();
-        string file = new[] { key, "building_" + key.Substring(0, key.LastIndexOf('_') < 0 ? key.Length : key.LastIndexOf('_')), key.Substring(0, Math.Max(0, key.LastIndexOf('_'))), "runway_light", "landing_pad_perspective" }
-            .Where(n => !(n == "runway_light" && !key.Contains("light")) && !(n == "landing_pad_perspective" && !key.Contains("landing")))
+        string file = new[] { key, "building_" + key.Substring(0, key.LastIndexOf('_') < 0 ? key.Length : key.LastIndexOf('_')), key.Substring(0, Math.Max(0, key.LastIndexOf('_'))), "landing_pad_perspective" }
+            .Where(n => !(n == "landing_pad_perspective" && !key.Contains("landing")))
             .Select(n => Path.Combine(renders, n + ".png")).FirstOrDefault(File.Exists) ?? "";
         Image(x, y, w, h, file);
     }
