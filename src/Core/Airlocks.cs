@@ -32,7 +32,6 @@ namespace Foothold
         {
             public Building building;
             public StaticInstance instance;
-            public List<CellPart> parts;
         }
 
         private class Model
