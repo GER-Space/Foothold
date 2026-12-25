@@ -52,11 +52,6 @@
       <HintPath>$(KSPManaged)\Assembly-CSharp-firstpass.dll</HintPath>
       <Private>False</Private>
     </Reference>
-    <!-- KSPedia's database and controller -->
-    <Reference Include="KSPAssets">
-      <HintPath>$(KSPManaged)\KSPAssets.dll</HintPath>
-      <Private>False</Private>
-    </Reference>
     <!-- Kerbal Konstructs (Dev branch or newer): the statics, groups, launch sites and terrain Foothold builds on -->
     <Reference Include="KerbalKonstructs">
       <HintPath>$(KSPRoot)\GameData\KerbalKonstructs\KerbalKonstructs.dll</HintPath>
@@ -121,9 +116,9 @@
     <Compile Include="Grid\Connectivity.cs" />
     <Compile Include="Grid\Footprint.cs" />
     <Compile Include="Grid\HexCoord.cs" />
-    <Compile Include="KSPedia\PediaCanvas.cs" />
+    <Compile Include="KSPedia\GameFacts.cs" />
+    <Compile Include="KSPedia\PediaFacts.cs" />
     <Compile Include="KSPedia\PediaPages.cs" />
-    <Compile Include="KSPedia\PediaScreen.cs" />
     <Compile Include="LifeSupport\LifeSupport.cs" />
     <Compile Include="Log.cs" />
     <Compile Include="Placement\BuildingPlacement.cs" />
@@ -143,8 +138,6 @@
     <Compile Include="UI\TerrainWindowUI.cs" />
     <Compile Include="UI\FootholdUI.cs" />
     <Compile Include="UI\ColoniesOverviewUI.cs" />
-    <Compile Include="UIKit\Kit.cs" />
-    <Compile Include="UIKit\Window.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />

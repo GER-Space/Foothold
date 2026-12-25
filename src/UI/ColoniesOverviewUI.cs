@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
-using Foothold.UIKit;
+using KerbalKonstructs.UIKit;
 using KSP.UI.Screens;
 using TMPro;
 using UnityEngine;

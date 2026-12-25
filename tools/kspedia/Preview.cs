@@ -9,6 +9,7 @@ using System.Reflection;
 using System.Text;
 using Foothold;
 using Foothold.KSPedia;
+using PediaCanvas = KerbalKonstructs.UIKit.PediaCanvas;
 
 internal class HtmlCanvas : PediaCanvas
 {

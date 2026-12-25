@@ -35,6 +35,14 @@ namespace Foothold
             // launches from a colony's pads: workshop, crew, ship parts and fuel in stock
             KerbalKonstructs.API.RegisterPreLaunchCheck(ColonyLaunches.CheckFor);
             KerbalKonstructs.API.RegisterPreLaunchCheck(ColonyLaunches.FillCheckFor);
+            // the KSPedia chapter, made from the configs each time KSPedia sets up its contents
+            KerbalKonstructs.API.AddKSPediaChapter("Foothold", () =>
+            {
+                FootholdSettings.Load();
+                BuildingDatabase.Load();
+                KSPedia.GameFacts.Connect();
+                return KSPedia.PediaPage.All();
+            });
         }
     }
 }
