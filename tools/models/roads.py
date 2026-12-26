@@ -2,8 +2,9 @@
 Foothold road piece: one model, one hex cell (Foothold_Road_S); the road's shape is its blend mask.
 
 The default mask is a straight road. The shapes are the variants of the KK model, all with the same mesh: choose one with
-the variant button of KK's editors, and Foothold's GroundShape module gives the ground its mask. Turn the static in 60
-degree steps to point the road the right way. The masks are KK texture presets too (KK_TexturePreset, Usage = BlendMask). Edges are numbered counter-clockwise from the one at +30 degrees (between the hex corners at 0 and 60 degrees).
+the variant button of KK's editors; it brings its blend mask (blendMaskTexture). Turn the static in 60 degree steps to
+point the road the right way. The masks are KK texture presets too (KK_TexturePreset, Usage = BlendMask). Edges are
+numbered counter-clockwise from the one at +30 degrees (between the hex corners at 0 and 60 degrees).
 
     straight   0, 3          sharp     0, 1 (60 degree bend)     y        0, 2, 4
     bend       0, 2          end       0 (dead end)              x        0, 1, 3, 4
@@ -116,7 +117,7 @@ with open(os.path.join(s.out, "Foothold_Road_Masks.cfg"), "w", newline="\n") as 
 
 s.finish(title="Foothold Road",
          description="A road piece on one hex cell: straight, bends, junctions or a plaza (variants). Turn it in 60 degree steps.",
-         variants=[(TITLES[name], None) for name, _ in VARIANTS])
+         variants=[(TITLES[name], None, url) for (name, _), url in zip(VARIANTS, masks)])
 fs.save_preview_sheet("road_shapes", previews, columns=5)
 if args.render:
     s.render([("road_straight", (26, -24, 16), (0, 0, -1))])

@@ -185,7 +185,7 @@ def make(name, paths, hub=False, title="", description="", variants=None, hidden
 
 
 # one KK model with the four shapes as variants (VARIANT with newMeshName: the other .mu files); each shape has its
-# own ground mask, which Foothold's GroundShape module sets with the variant. The other shapes' statics stay as hidden models, for tunnels
+# own ground mask (blendMaskTexture). The other shapes' statics stay as hidden models, for tunnels
 # placed before.
 SHAPES = [("Straight", "Foothold_Tunnel_S"), ("Bend", "Foothold_Tunnel_Bend_S"), ("Sharp bend", "Foothold_Tunnel_Sharp_S"),
           ("Y junction", "Foothold_Tunnel_Y_S")]
@@ -202,6 +202,6 @@ pieces = [
 for name, paths, hub, title, description in pieces:
     main = name == "Foothold_Tunnel_S"
     s = make(name, paths, hub, title, description,
-             variants=[(v, None if mesh == name else mesh) for v, mesh in SHAPES] if main else None, hidden=not main)
+             variants=[(v, None if mesh == name else mesh, "Foothold/Statics/%s_Mask" % mesh) for v, mesh in SHAPES] if main else None, hidden=not main)
     if args.render:
         s.render([(name.lower().replace("foothold_", ""), (19, -17, 11), (0, 0, 1.5))])

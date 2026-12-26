@@ -292,7 +292,8 @@ namespace Foothold
             if (road.Definition?.AutoLayout == true)
             {
                 // the variant that KK's editor shows for this shape; the mesh is the same for all of them
-                string variant = GroundShape.VariantOf(road.Definition, layout);
+                // (named like the layouts; of layouts with the same mask only the first has one)
+                string variant = road.Definition.layouts.First(l => l.blendMask == layout.blendMask).title;
                 if (KerbalKonstructs.API.GetVariants(instance.model?.name).Contains(variant))
                 {
                     instance.VariantName = variant;
