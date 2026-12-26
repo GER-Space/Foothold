@@ -390,7 +390,7 @@ namespace Foothold.KSPedia
             c.Text(Margin, Top, half, 26f, "Levelling the ground", 18f, Palette.Accent, Left, true);
             c.Text(Margin, Top + 30f, half, 330f, Bullets(
                 "Foothold button, then \"Terrain work…\". Plan a square area, or a strip for a dirt runway.",
-                "The preview shows the new ground: red is cut away, blue is filled up, green is level already.",
+                "Dots show the new ground: red is cut away, blue is filled up, green is level already.",
                 "Move, turn and raise it with the gizmo, or set size, heading and height in steps.",
                 "Engineers on EVA carrying a " + tools + " do the work, or a " + PediaFacts.PartTitle("Foothold_ConstructionRig") + ". It needs no materials.",
                 "Keep vessels off the area: the ground changes when the work is finished."), 16f, Palette.Text);

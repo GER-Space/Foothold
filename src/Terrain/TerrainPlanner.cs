@@ -9,9 +9,9 @@ using UnityEngine.Rendering;
 namespace Foothold
 {
     /// <summary>
-    /// Plans a terrain work with a preview before the engineers start: the future level surface lies over the
-    /// ground, coloured by what happens there (red: ground is cut away, blue: ground is filled up, green: already
-    /// level), with the outline on the terrain and the cut and fill in the window. KSP's move gizmo (as in the
+    /// Plans a terrain work with a preview before the engineers start: a grid of dots on the future level
+    /// surface (like KK's terrain editor), coloured by what happens there (red: ground is cut away, the dots shine
+    /// through it; blue: ground is filled up; green: already level), with the outline on the terrain and the cut and fill in the window. KSP's move gizmo (as in the
     /// VAB) moves the work, its up arrow sets the height; the rotate gizmo turns it. The window sets kind, size,
     /// heading and height in steps. Plan adds the work (or changes the planned work that was edited), Cancel
     /// forgets the preview.
@@ -26,7 +26,8 @@ namespace Foothold
         public static bool IsOpen => Instance != null && Instance.work != null;
 
         private const int gizmoLayer = 11;      // KK's vector layer: drawn over the terrain by an own camera
-        private const float drapeLift = 0.15f;
+        private const double dotSpacing = 3d;   // KK's; wider for big works, closer for narrow ones
+        private const int maxDots = 2600;       // each one is a sample of the ground, all taken in one frame
         private const float lineLift = 0.4f;
 
         private TerrainWork work;               // the edited copy
@@ -46,8 +47,8 @@ namespace Foothold
         private LineRenderer areaOutline;           // the ground the work changes: no vessels there when it's done
         private List<Vessel> vesselsInArea = new List<Vessel>();
         private double areaHalfLength, areaHalfWidth;
-        private GameObject drape;
-        private Mesh drapeMesh;
+        private GameObject dots;
+        private Mesh dotMesh;
         private Material material, xray, lineMaterial;
         private bool dirty = true;
         private float nextRebuild = 0f;
@@ -99,10 +100,10 @@ namespace Foothold
                 work = null;
                 return;
             }
-            // the preview: drawn normally where it's in front of the ground, and faintly where the ground hides it;
-            // the outline always on top
-            material = PreviewMaterial(CompareFunction.LessEqual, 1f);
-            xray = PreviewMaterial(CompareFunction.Greater, 0.35f);
+            // the preview: drawn normally where it's in front of the ground, and weaker where the ground hides it (stronger
+            // than KK's 0.25: all the dots of a cut are in there); the outline always on top
+            material = PreviewMaterial(CompareFunction.LessEqual, 0.9f);
+            xray = PreviewMaterial(CompareFunction.Greater, 0.5f);
             lineMaterial = PreviewMaterial(CompareFunction.Always, 1f);
 
             pivot = new GameObject("Foothold terrain planner");
@@ -120,12 +121,15 @@ namespace Foothold
 
             areaOutline = NewLine("Foothold terrain planner area", lineMaterial, AreaColor, 0.3f);
 
-            drape = new GameObject("Foothold terrain planner preview");
-            drape.transform.SetParent(body.transform, false);
-            drapeMesh = new Mesh { name = "Foothold terrain preview" };
-            drapeMesh.MarkDynamic();
-            drape.AddComponent<MeshFilter>().sharedMesh = drapeMesh;
-            drape.AddComponent<MeshRenderer>().sharedMaterials = new[] { material, xray };
+            dots = new GameObject("Foothold terrain planner preview");
+            dots.transform.SetParent(body.transform, false);
+            dotMesh = new Mesh { name = "Foothold terrain preview" };
+            dotMesh.MarkDynamic();
+            dots.AddComponent<MeshFilter>().sharedMesh = dotMesh;
+            MeshRenderer dotRenderer = dots.AddComponent<MeshRenderer>();
+            dotRenderer.sharedMaterials = new[] { material, xray };
+            dotRenderer.shadowCastingMode = ShadowCastingMode.Off;
+            dotRenderer.receiveShadows = false;
 
             SetupCamera();
             AttachGizmo();
@@ -142,16 +146,16 @@ namespace Foothold
             work = null;
             open?.Close();
             DetachGizmos();
-            foreach (GameObject go in new[] { pivot, outline != null ? outline.gameObject : null, areaOutline != null ? areaOutline.gameObject : null, drape })
+            foreach (GameObject go in new[] { pivot, outline != null ? outline.gameObject : null, areaOutline != null ? areaOutline.gameObject : null, dots })
             {
                 if (go != null)
                 {
                     Destroy(go);
                 }
             }
-            if (drapeMesh != null)
+            if (dotMesh != null)
             {
-                Destroy(drapeMesh);
+                Destroy(dotMesh);
             }
             foreach (Material m in new[] { material, xray, lineMaterial })
             {
@@ -160,10 +164,10 @@ namespace Foothold
                     Destroy(m);
                 }
             }
-            pivot = drape = null;
+            pivot = dots = null;
             outline = areaOutline = null;
             vesselsInArea.Clear();
-            drapeMesh = null;
+            dotMesh = null;
             material = xray = lineMaterial = null;
             work = null;
             original = null;
@@ -582,24 +586,35 @@ namespace Foothold
         }
 
         /// <summary>
-        /// The drape: a grid over the work that lies on the future level surface where the ground is filled up (blue)
-        /// and on the ground where it's cut away (red), green where it's level already; the outline on the terrain;
-        /// cut and fill
+        /// The dots: a grid on the future level surface, blue above ground that's filled up, red inside ground that's cut
+        /// away, green where it's level already; the outline on the terrain; cut and fill
         /// </summary>
         private void Rebuild()
         {
             Transform frame = body.transform;
             Vector3d middle = body.GetWorldSurfacePosition(work.latitude, work.longitude, work.altitude);
-            Frame(body, middle, work.heading, out Vector3d _, out Vector3d along, out Vector3d across);
+            Frame(body, middle, work.heading, out Vector3d up, out Vector3d along, out Vector3d across);
             groundAtCenter = GroundHeight(body, work.latitude, work.longitude);
 
             double l = work.length, w = work.width;
-            double step = Math.Max(1d, Math.Max(l, w) / 48d);
-            int nl = Math.Max(2, (int)Math.Ceiling(l / step)), nw = Math.Max(2, (int)Math.Ceiling(w / step));
+            double step = Math.Min(dotSpacing, Math.Min(l, w) / 4d);
+            int nl = Cells(l, step), nw = Cells(w, step);
+            while ((nl + 1) * (nw + 1) > maxDots)
+            {
+                step *= 1.05d;
+                nl = Cells(l, step);
+                nw = Cells(w, step);
+            }
             double cellArea = (l / nl) * (w / nw);
-            Vector3[] vertices = new Vector3[(nl + 1) * (nw + 1)];
+            int count = (nl + 1) * (nw + 1);
+            Vector3[] vertices = new Vector3[count * 6];
             Color[] colors = new Color[vertices.Length];
-            double[] diffs = new double[vertices.Length];
+            int[] triangles = new int[count * octahedron.Length];
+            double[] diffs = new double[count];
+            float size = Mathf.Clamp((float)(step * 0.12d), 0.15f, 3f);
+            // the mesh around the work's middle, turned like the work: exact to the millimeter, unlike in the body's frame
+            dots.transform.position = middle;
+            dots.transform.rotation = Quaternion.LookRotation(along, up);
             cutMax = fillMax = cutVolume = fillVolume = 0d;
             for (int i = 0; i <= nl; i++)
             {
@@ -611,8 +626,18 @@ namespace Foothold
                     double diff = work.altitude - ground;     // > 0: fill, < 0: cut
                     int k = i * (nw + 1) + j;
                     diffs[k] = diff;
-                    vertices[k] = frame.InverseTransformPoint(body.GetWorldSurfacePosition(latitude, longitude, Math.Max(ground, work.altitude) + drapeLift));
-                    colors[k] = Shade(diff);
+                    Vector3d offset = body.GetWorldSurfacePosition(latitude, longitude, work.altitude) - middle;
+                    Vector3 dot = new Vector3((float)Vector3d.Dot(offset, across), (float)Vector3d.Dot(offset, up) + size, (float)Vector3d.Dot(offset, along));
+                    Color color = Shade(diff);
+                    for (int c = 0; c < 6; c++)
+                    {
+                        vertices[k * 6 + c] = dot + corner[c] * size;
+                        colors[k * 6 + c] = color;
+                    }
+                    for (int c = 0; c < octahedron.Length; c++)
+                    {
+                        triangles[k * octahedron.Length + c] = k * 6 + octahedron[c];
+                    }
                 }
             }
             for (int i = 0; i < nl; i++)
@@ -636,22 +661,11 @@ namespace Foothold
                 cutMax = Math.Max(cutMax, -d);
             }
 
-            int[] triangles = new int[nl * nw * 6];
-            int t = 0;
-            for (int i = 0; i < nl; i++)
-            {
-                for (int j = 0; j < nw; j++)
-                {
-                    int a = i * (nw + 1) + j, b = a + 1, c = a + nw + 1, d = c + 1;
-                    triangles[t++] = a; triangles[t++] = b; triangles[t++] = c;
-                    triangles[t++] = b; triangles[t++] = d; triangles[t++] = c;
-                }
-            }
-            drapeMesh.Clear();
-            drapeMesh.vertices = vertices;
-            drapeMesh.colors = colors;
-            drapeMesh.triangles = triangles;
-            drapeMesh.RecalculateBounds();
+            dotMesh.Clear();
+            dotMesh.vertices = vertices;
+            dotMesh.colors = colors;
+            dotMesh.triangles = triangles;
+            dotMesh.RecalculateBounds();
 
             // the outline: a point every few meters, on top of whichever is higher
             List<Vector3> points = new List<Vector3>();
@@ -755,17 +769,25 @@ namespace Foothold
             return m;
         }
 
+        /// <summary>How many steps of about that length fit along a side</summary>
+        private static int Cells(double length, double step) => Math.Max(2, (int)Math.Ceiling(length / step));
+
+        // a dot: a small octahedron, so it looks the same from every side (as in KK's terrain preview)
+        private static readonly Vector3[] corner = { Vector3.up, Vector3.down, Vector3.right, Vector3.left, Vector3.forward, Vector3.back };
+        private static readonly int[] octahedron = { 0, 2, 4, 0, 4, 3, 0, 3, 5, 0, 5, 2, 1, 4, 2, 1, 3, 4, 1, 5, 3, 1, 2, 5 };
+
+        /// <summary>The color of a dot: green level, blue fill, red cut; the more there is to do, the deeper the color</summary>
         private static Color Shade(double diff)
         {
             const double level = 0.3d;
             if (Math.Abs(diff) <= level)
             {
-                return new Color(0.3f, 0.9f, 0.35f, 0.4f);
+                return new Color(0.2f, 0.95f, 0.3f, 1f);
             }
-            float strength = Mathf.Clamp01((float)((Math.Abs(diff) - level) / 4d));
+            float light = 1f - Mathf.Clamp01((float)((Math.Abs(diff) - level) / 4d));
             return diff > 0d
-                ? new Color(0.2f, 0.45f + 0.15f * (1f - strength), 1f, 0.35f + 0.3f * strength)      // fill
-                : new Color(1f, 0.35f * (1f - strength), 0.2f, 0.35f + 0.3f * strength);             // cut
+                ? new Color(0.1f + 0.2f * light, 0.4f + 0.25f * light, 1f, 1f)      // fill
+                : new Color(1f, 0.05f + 0.2f * light, 0.05f + 0.15f * light, 1f);   // cut
         }
     }
 }
