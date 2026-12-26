@@ -182,6 +182,26 @@ namespace Foothold
             return corners;
         }
 
+        /// <summary>
+        /// Switches the hidden building's colliders off, or it would be an invisible wall. Checked again and again:
+        /// KK switches all colliders of a static on when it was moved in its placement editor
+        /// </summary>
+        private static void HideColliders(Site site, Transform root)
+        {
+            foreach (Collider collider in root.GetComponentsInChildren<Collider>(true))
+            {
+                if (IsPlatform(collider) || !collider.enabled)
+                {
+                    continue;
+                }
+                collider.enabled = false;
+                if (!site.colliders.Contains(collider))
+                {
+                    site.colliders.Add(collider);
+                }
+            }
+        }
+
         private void Show(string uuid, StaticInstance instance, float progress, List<Vector2> outline)
         {
             if (sites.TryGetValue(uuid, out Site site) && site.scaffold == null)
@@ -224,18 +244,11 @@ namespace Foothold
                 {
                     return;
                 }
-                foreach (Collider collider in root.GetComponentsInChildren<Collider>(true))
-                {
-                    if (!IsPlatform(collider) && collider.enabled)
-                    {
-                        collider.enabled = false;
-                        site.colliders.Add(collider);
-                    }
-                }
                 sites[uuid] = site;
                 site.model = new ScaffoldModel(platform.HasValue && outline != null ? outline : Around(bounds), platform ?? Mathf.Max(0f, bounds.min.y), bounds.max.y);
                 site.scaffold = BuildScaffold(root, site.model);
             }
+            HideColliders(site, instance.gameObject.transform);
             float height = site.model.NetHeight(progress);
             if (Mathf.Abs(height - site.netHeight) > 0.01f)
             {
