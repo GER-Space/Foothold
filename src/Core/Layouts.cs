@@ -289,6 +289,15 @@ namespace Foothold
                 KerbalKonstructs.API.SetBlendMask(road.uuid, layout.blendMask, groundMesh);
                 changed = true;
             }
+            if (road.Definition?.AutoLayout == true)
+            {
+                // the variant that KK's editor shows for this shape; the mesh is the same for all of them
+                string variant = GroundShape.VariantOf(road.Definition, layout);
+                if (KerbalKonstructs.API.GetVariants(instance.model?.name).Contains(variant))
+                {
+                    instance.VariantName = variant;
+                }
+            }
             road.layout = layout.title;
             return changed;
         }

@@ -1,9 +1,9 @@
 """
 Foothold road piece: one model, one hex cell (Foothold_Road_S); the road's shape is its blend mask.
 
-The default mask is a straight road. The other shapes are KK texture presets (KK_TexturePreset, Usage = BlendMask), so
-they can be chosen per instance in KK's grass editor: turn the static in 60 degree steps to point the road the right
-way. Edges are numbered counter-clockwise from the one at +30 degrees (between the hex corners at 0 and 60 degrees).
+The default mask is a straight road. The shapes are the variants of the KK model, all with the same mesh: choose one with
+the variant button of KK's editors, and Foothold's GroundShape module gives the ground its mask. Turn the static in 60
+degree steps to point the road the right way. The masks are KK texture presets too (KK_TexturePreset, Usage = BlendMask). Edges are numbered counter-clockwise from the one at +30 degrees (between the hex corners at 0 and 60 degrees).
 
     straight   0, 3          sharp     0, 1 (60 degree bend)     y        0, 2, 4
     bend       0, 2          end       0 (dead end)              x        0, 1, 3, 4
@@ -32,6 +32,10 @@ fs.shared_textures()
 ROAD_WIDTH = 7.0          # asphalt (m)
 EDGE_LINE = (0.4, 0.7)    # yellow line, distance inside the asphalt edge (m)
 KERB = 0.5                # concrete outside the asphalt (m)
+# the variants' names: the titles of the LAYOUT nodes of Foothold_Road (Buildings.cfg)
+TITLES = {"straight": "Straight", "bend": "Bend", "sharp": "Sharp bend", "end": "Dead end", "y": "Y junction",
+          "branch_l": "Branch left", "branch_r": "Branch right", "x": "Crossing", "plaza": "Plaza", "fan": "Fan",
+          "four_a": "Four", "four_b": "Four (split)", "five": "Five"}
 VARIANTS = [
     ("straight", (0, 3)), ("bend", (0, 2)), ("sharp", (0, 1)), ("end", (0,)), ("y", (0, 2, 4)),
     ("branch_l", (0, 1, 3)), ("branch_r", (0, 3, 5)), ("x", (0, 1, 3, 4)), ("plaza", (0, 1, 2, 3, 4, 5)),
@@ -111,7 +115,8 @@ with open(os.path.join(s.out, "Foothold_Road_Masks.cfg"), "w", newline="\n") as 
         cfg.write("KK_TexturePreset\n{\n\tTextureFile = %s\n\tUsage = BlendMask\n}\n" % url)
 
 s.finish(title="Foothold Road",
-         description="A road piece on one hex cell. Its shape is the blend mask: choose straight, bends, junctions or a plaza in the grass editor and turn it in 60 degree steps.")
+         description="A road piece on one hex cell: straight, bends, junctions or a plaza (variants). Turn it in 60 degree steps.",
+         variants=[(TITLES[name], None) for name, _ in VARIANTS])
 fs.save_preview_sheet("road_shapes", previews, columns=5)
 if args.render:
     s.render([("road_straight", (26, -24, 16), (0, 0, -1))])

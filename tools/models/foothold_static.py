@@ -235,6 +235,16 @@ def shared_textures():
     _save_image("Foothold_White", TEXTURES, np.ones((8, 8, 3)))
 
 
+# the ground's blend mask follows the model variant (src/Core/GroundShape.cs); after KKTerrain, whose mask it sets
+GROUND_SHAPE = """
+	MODULE
+	{
+		name = GroundShape
+		namespace = Foothold
+	}
+"""
+
+
 class Static:
     def __init__(self, name, side, folder):
         self.name = name
@@ -584,7 +594,8 @@ class Static:
         self._parts = {}
 
     def finish(self, title, description, launch_site=False, variants=None, hidden=False):
-        """variants: (name, other .mu in the same folder or None for this one) as KK model variants (VARIANT nodes);
+        """variants: (name, other .mu in the same folder or None for this one) as KK model variants (VARIANT nodes),
+        whose ground Foothold's GroundShape module draws with the mask of the LAYOUT of the same name (Buildings.cfg);
         hidden: keep the static out of KK's model lists (old models that placed statics still use)"""
         from io_object_mu.export_mu import export_object
         has_ground = hasattr(self, "ground")
@@ -630,7 +641,7 @@ STATIC
 	DefaultFacilityType = None
 %(module)s%(variants)s%(extra)s}
 """ % {"script": os.path.basename(sys.argv[0]), "name": self.name, "title": title, "description": description,
-                "cells": self.cell_count(), "across": across, "site": site, "module": self.terrain_module() if has_ground else "",
+                "cells": self.cell_count(), "across": across, "site": site, "module": (self.terrain_module() if has_ground else "") + (GROUND_SHAPE if variants else ""),
                 "extra": self.cfg_extra, "hidden": "True" if hidden else "False",
                 "variants": "".join("""
 	VARIANT
