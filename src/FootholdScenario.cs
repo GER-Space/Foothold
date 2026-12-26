@@ -82,6 +82,7 @@ namespace Foothold
                     if (outpost.IsEmpty)
                     {
                         outposts.Remove(outpost.Key);
+                        Groups.MayBeEmpty(outpost.bodyName, outpost.groupName);
                     }
                     return true;
                 }
@@ -133,6 +134,7 @@ namespace Foothold
             // after every scenario's OnLoad: KK has its statics from the save by now
             MaskPaths.Migrate();
             RemoveLostBuildings();
+            Groups.FindLeftBehind();
         }
 
         /// <summary>
@@ -152,6 +154,7 @@ namespace Foothold
                 if (outpost.IsEmpty)
                 {
                     outposts.Remove(outpost.Key);
+                    Groups.MayBeEmpty(outpost.bodyName, outpost.groupName);
                 }
             }
             foreach (Colony colony in colonies.Values)
@@ -275,6 +278,7 @@ namespace Foothold
         /// </summary>
         private void Update()
         {
+            Groups.RemoveEmpty();
             if (Time.unscaledTime < nextUpdate)
             {
                 return;
@@ -362,6 +366,7 @@ namespace Foothold
                     if (outpost.IsEmpty)
                     {
                         outposts.Remove(outpost.Key);
+                        Groups.MayBeEmpty(outpost.bodyName, outpost.groupName);
                     }
                     return;
                 }
@@ -386,6 +391,7 @@ namespace Foothold
             {
                 ColonistTransfer.SendHome(colony);
                 colonies.Remove(colony.Key);
+                Groups.MayBeEmpty(colony.bodyName, colony.groupName);
                 Log.UserInfo("Colony " + colony.Key + " has no buildings left and is gone");
                 return;
             }

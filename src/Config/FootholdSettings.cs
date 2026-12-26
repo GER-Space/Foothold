@@ -28,6 +28,13 @@ namespace Foothold
         /// <summary>Vessels within this distance (m) of a colony's center can drop colonists off and pick them up.</summary>
         public static double moveInRange = 300d;
 
+        /// <summary>
+        /// A new colony's center has to be this far (m) from the other colonies' centers. 0: twice moveInRange, so no
+        /// spot belongs to two colonies (and no building of one reaches into the other)
+        /// </summary>
+        public static double minColonyDistance = 0d;
+        public static double MinColonyDistance => minColonyDistance > 0d ? minColonyDistance : 2d * moveInRange;
+
         /// <summary>The default construction material (when a building config has no COST)</summary>
         public static string constructionResource = "MaterialKits";
 
@@ -111,6 +118,7 @@ namespace Foothold
                 node.TryGetValue("strikeAfterDays", ref strikeAfterDays);
                 node.TryGetValue("colonistTrait", ref colonistTrait);
                 node.TryGetValue("moveInRange", ref moveInRange);
+                node.TryGetValue("minColonyDistance", ref minColonyDistance);
                 node.TryGetValue("colonistHireCost", ref colonistHireCost);
                 node.TryGetValue("constructionResource", ref constructionResource);
                 node.TryGetValue("engineerLevelBonus", ref engineerLevelBonus);

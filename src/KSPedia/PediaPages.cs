@@ -107,7 +107,7 @@ namespace Foothold.KSPedia
                 new[] { "Research", core != null && Tech(core) != "" ? Tech(core) + " unlocks the " + core.title + " and the first buildings (not in sandbox games)." : "The first buildings are available from the start." },
                 new[] { "Hire colonists", "They have their own tab in the Astronaut Complex" + (FootholdSettings.colonistHireCost > 0f ? ", " + N(FootholdSettings.colonistHireCost) + " funds each" : "") + ", and don't count toward the crew limit." },
                 new[] { "Land on flat ground", "Everything within " + range + " of the colony's center can help: engineers, machines, and vessels carrying supplies." },
-                new[] { "Place the core", "Foothold button, then \"Found a colony…\". Click a cell of the hex grid to put it there, turn it with Q and E, and click it again to place it." },
+                new[] { "Place the core", "Press \"Found a colony…\" and give it a name. Click a cell of the hex grid to put it there, Q and E turn it, a second click places it." },
                 new[] { "Deliver and build", "\"Deliver\" in the Buildings tab unloads the " + kits + " from vessels. Engineers with both tools then build it on EVA, also in time warp." },
                 new[] { "Add homes and food", "Buildings work when they touch the core, or are joined to it by roads, tunnels or other buildings." },
                 new[] { "Move the colonists in", "In the People tab, while their vessel stands within " + range + "." }

@@ -50,6 +50,16 @@ namespace Foothold
         private Mesh cellArea, markArea;
 
         private PlacementCheck check;
+
+        /// <summary>A building of another colony close by, whose grid is a different one: a circle around it</summary>
+        private struct Foreign
+        {
+            public string title;
+            public Vector2 middle;
+            public float radius;
+        }
+
+        private readonly List<Foreign> foreign = new List<Foreign>();
         private int colonyState;
         private float nextCheck;
         private HexCoord? standing, pointed;
@@ -88,7 +98,8 @@ namespace Foothold
             }
             else
             {
-                foreach (HexCoord cell in new HexCoord(0, 0).Disk(margin + Footprint.Reach(definition)))
+                // around the spot the static is at (an outpost's group center can be far away)
+                foreach (HexCoord cell in HexCoord.FromLocal(Spot(new HexCoord(0, 0), true), FootholdSettings.cellEdge).Disk(margin + Footprint.Reach(definition)))
                 {
                     area.Add(cell);
                 }
@@ -136,9 +147,28 @@ namespace Foothold
                 used.Add(NewLine("used " + part, OnGround(part.Corners(FootholdSettings.cellEdge, 0.92f), CoveredAt(part.cell)), usedColor, width));
             }
             colonyState = ColonyState();
+
+            foreign.Clear();
+            foreach (Colony other in FootholdScenario.Instance.Colonies.Where(c => c != colony && c.bodyName == center.CelestialBody.name))
+            {
+                foreach (Building building in other.buildings.Where(b => b.uuid != uuid && b.Definition != null))
+                {
+                    GameObject standing = API.getStaticInstanceByUUID(building.uuid)?.gameObject;
+                    Vector3 local = standing != null ? center.gameObject.transform.InverseTransformPoint(standing.transform.position) : Vector3.zero;
+                    if (standing != null && local.magnitude < 2000f)
+                    {
+                        foreign.Add(new Foreign { title = building.Definition.title + " of " + other.groupName, middle = new Vector2(local.x, local.z), radius = Radius(building.Definition) });
+                    }
+                }
+            }
         }
 
-        private IEnumerable<Building> Others() => colony == null ? Enumerable.Empty<Building>() : colony.buildings.Where(b => b.uuid != uuid);
+        /// <summary>From the middle of a six-sided base to its corners</summary>
+        private static float Radius(BuildingDefinition d) => (d != null ? d.side : 1) * FootholdSettings.cellEdge;
+
+        /// <summary>The other buildings of the colony, or of the outpost</summary>
+        private IEnumerable<Building> Others() =>
+            (colony?.buildings ?? FootholdScenario.Instance.GetOutpost(center.CelestialBody.name, center.Group)?.buildings ?? Enumerable.Empty<Building>()).Where(b => b.uuid != uuid);
 
         /// <summary>Changes when a building came, went, was finished or connected (time goes on while placing)</summary>
         private int ColonyState()
@@ -193,14 +223,29 @@ namespace Foothold
                 why = "Too far away from where it was put first";
                 return CellUse.Blocked;
             }
+            if (use != CellUse.Blocked && foreign.Count > 0)
+            {
+                Vector3 local = cell.ToLocal(FootholdSettings.cellEdge);
+                Vector2 middle = new Vector2(local.x, local.z);
+                Foreign near = foreign.FirstOrDefault(f => (f.middle - middle).magnitude < f.radius + Radius(definition));
+                if (near.title != null)
+                {
+                    why = near.title + " is in the way";
+                    return CellUse.Blocked;
+                }
+            }
             return use;
         }
 
-        /// <summary>The cell's middle in the group's frame, at the height the building has now</summary>
-        private Vector3 Spot(HexCoord cell)
+        /// <summary>The cell's middle in the group's frame, at the height the building has now; own: where the building is</summary>
+        private Vector3 Spot(HexCoord cell, bool own = false)
         {
             Vector3 spot = cell.ToLocal(FootholdSettings.cellEdge);
             GameObject placing = API.getStaticInstanceByUUID(uuid)?.gameObject;
+            if (own && placing != null)
+            {
+                return placing.transform.localPosition;
+            }
             spot.y = placing != null ? placing.transform.localPosition.y : 0f;
             return spot;
         }

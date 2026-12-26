@@ -31,12 +31,30 @@ namespace Foothold
         }
 
         private Colony colonyShown;
+        // the name typed for a new colony (null: the default one)
+        private string colonyName;
+
+        private static CelestialBody Body => FlightGlobals.ActiveVessel?.mainBody;
+
+        private string NewName()
+        {
+            string typed = Groups.Clean(colonyName);
+            return typed != "" || Body == null ? typed : Groups.NewColonyName(Body);
+        }
+
+        /// <summary>Why the selected building can't be placed now, or null (for a new colony also what is wrong with its name)</summary>
+        private string WhyNot(BuildingDefinition d, Colony colony)
+        {
+            return BuildingPlacement.CannotPlace(d, colony, FlightGlobals.ActiveVessel) ?? (d.isCore && colony == null ? Groups.Problem(NewName(), Body) : null);
+        }
 
         protected override void OnRefresh()
         {
             Colony now = ColonyWindowUI.CurrentColony();
             if (now != colonyShown)
             {
+                // founded (or at another colony): the next new one gets a new name
+                colonyName = now != null ? null : colonyName;
                 Rebuild();
             }
         }
@@ -140,12 +158,17 @@ namespace Foothold
                 Kit.Label(line, "Engineer hours", 12f, flex: true);
                 Kit.Label(line, selected.buildHours.ToString("0.#") + " h", 12f);
             }
-            Kit.Label(details, bindings, () => BuildingPlacement.CannotPlace(selected, colony, FlightGlobals.ActiveVessel) is string reason
+            if (selected.isCore && colony == null)
+            {
+                RectTransform line = Kit.Row(details, 6f);
+                Kit.Label(line, "Name", 12f);
+                Kit.TextField(line, bindings, NewName, typed => colonyName = typed, live: true).characterLimit = Groups.MaxNameLength;
+            }
+            Kit.Label(details, bindings, () => WhyNot(selected, colony) is string reason
                 ? "<color=" + Kit.RichHex(Kit.Colors.Warn) + ">" + reason + "</color>" : "", 12f);
             BuildingDefinition place = selected;
             Kit.Button(details, BuildingPlacement.Active ? "Placing…" : selected.isCore && colony == null ? "Found the colony here" : "Place in the colony",
-                () => BuildingPlacement.Start(place, colony, FlightGlobals.ActiveVessel), bindings,
-                () => !BuildingPlacement.Active && BuildingPlacement.CannotPlace(place, colony, FlightGlobals.ActiveVessel) == null, height: 34f);
+                () => BuildingPlacement.Start(place, colony, FlightGlobals.ActiveVessel, colonyName), bindings, () => !BuildingPlacement.Active && WhyNot(place, colony) == null, height: 34f);
             Kit.Label(details, "Click a cell of the hex grid to put it there, click it again to place it; Q / E turn it." +
                 (selected.side == 1 ? " Green cells can be used, yellow ones aren't connected yet, red ones are taken." : "") +
                 (selected.AutoLayout ? " The road lays itself out from its neighbors." :

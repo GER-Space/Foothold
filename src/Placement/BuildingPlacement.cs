@@ -59,12 +59,33 @@ namespace Foothold
             {
                 return "the colony has a core building";
             }
+            return target == null && definition.isCore ? TooClose(vessel) : null;
+        }
+
+        /// <summary>
+        /// Why a new colony with its center at the vessel would be too close to another one, or null. Its buildings stay
+        /// within reach of that center (KK's editor), so the colonies can't grow into each other.
+        /// </summary>
+        private static string TooClose(Vessel vessel)
+        {
+            foreach (Colony other in FootholdScenario.Instance.Colonies.Where(c => c.bodyName == vessel.mainBody.name))
+            {
+                GroupCenter center = API.GetGroupCenter(other.groupName, other.bodyName);
+                double distance = center?.gameObject != null ? Vector3d.Distance(vessel.GetWorldPos3D(), center.gameObject.transform.position) : double.MaxValue;
+                if (distance < FootholdSettings.MinColonyDistance)
+                {
+                    return "too close to " + other.groupName + ": " + distance.ToString("0") + " m, a new colony needs " + FootholdSettings.MinColonyDistance.ToString("0") + " m";
+                }
+            }
             return null;
         }
 
 
-        /// <summary>Spawns the building's static at the vessel and opens KK's placement editor for it</summary>
-        public static void Start(BuildingDefinition definition, Colony target, Vessel vessel)
+        /// <summary>
+        /// Spawns the building's static at the vessel and opens KK's placement editor for it. colonyName: the name of a
+        /// new colony (its core without a target), null for a default one.
+        /// </summary>
+        public static void Start(BuildingDefinition definition, Colony target, Vessel vessel, string colonyName = null)
         {
             string reason = CannotPlace(definition, target, vessel);
             if (reason != null)
@@ -72,25 +93,45 @@ namespace Foothold
                 Log.Screen("Can't place " + definition.title + ": " + reason);
                 return;
             }
+            string group = target?.groupName;
+            if (target == null && definition.isCore)
+            {
+                group = Groups.Clean(colonyName);
+                if (group == "")
+                {
+                    group = Groups.NewColonyName(vessel.mainBody);
+                }
+                reason = Groups.Problem(group, vessel.mainBody);
+                if (reason != null)
+                {
+                    Log.Screen("Can't found the colony: " + reason);
+                    return;
+                }
+            }
+            else if (target == null)
+            {
+                // decoration without a colony: to the outpost close by, or a new one
+                group = TerrainPlanner.NearestOutpostGroup(vessel.mainBody, vessel.GetWorldPos3D()) ?? Groups.NewOutpostName(vessel.mainBody);
+            }
             placing = definition;
             colony = target;
             moving = false;
             lastSnapCell = null;
             // more buildings: at the colony's center, as high above the ground as its core (or first building)
             heightAboveGround = target != null ? ReferenceHeight(target) : double.NaN;
-            string groupName = target != null ? target.groupName : NewColonyName(vessel.mainBody);
-            PlacementOptions options = Options(groupName);
+            PlacementOptions options = Options(group);
             options.spawnAtGroupCenter = target != null;
             string uuid = API.SpawnObject(definition.model, options);
             if (uuid == null)
             {
                 placing = null;
                 colony = null;
+                Groups.MayBeEmpty(vessel.mainBody.name, group);
                 return;
             }
             FootholdScenario.Instance.pendingConstruction.Add(uuid);
             placingUuid = uuid;
-            ShowGrid(groupName, vessel.mainBody.name, uuid);
+            ShowGrid(group, vessel.mainBody.name, uuid);
         }
 
 
@@ -203,7 +244,9 @@ namespace Foothold
             }
             if (!placed && instance != null && !moving && API.getStaticInstanceByUUID(instance.UUID) != null)
             {
-                // a new building closed without placing: the static goes away again (a moved one is back in place)
+                // a new building closed without placing: the static goes away again (a moved one is back in place), and
+                // the group made for a new colony or outpost with it
+                Groups.MayBeEmpty(instance.CelestialBody?.name, instance.Group);
                 API.RemoveStatic(instance.UUID);
             }
             placing = null;
@@ -211,18 +254,5 @@ namespace Foothold
             colony = null;
             moving = false;
         }
-
-
-        private static string NewColonyName(CelestialBody body)
-        {
-            string name = body.displayName.Replace("^N", "") + " Colony";
-            string unique = name;
-            for (int i = 2; API.GetGroupCenter(unique, body.name) != null; i++)
-            {
-                unique = name + " " + i;
-            }
-            return unique;
-        }
     }
-
 }

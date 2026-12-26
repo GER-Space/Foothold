@@ -372,7 +372,7 @@ namespace Foothold
             else
             {
                 Vector3d middle = body.GetWorldSurfacePosition(work.latitude, work.longitude, work.altitude);
-                work.groupName = colonyGroup ?? NearestOutpostGroup(body, middle) ?? NewOutpostName(body);
+                work.groupName = colonyGroup ?? NearestOutpostGroup(body, middle) ?? Groups.NewOutpostName(body);
                 if (scenario.AddTerrainWork(work) != null)
                 {
                     Log.Screen(work.Title + " planned: " + work.HoursNeeded.ToString("0.#") + " hours of work");
@@ -382,7 +382,7 @@ namespace Foothold
             Close();
         }
 
-        /// <summary>The outpost with terrain work within a kilometer, or null</summary>
+        /// <summary>The outpost with terrain work or a static within a kilometer, or null</summary>
         public static string NearestOutpostGroup(CelestialBody body, Vector3d here)
         {
             foreach (Outpost outpost in FootholdScenario.Instance.Outposts.Where(o => o.bodyName == body.name))
@@ -398,19 +398,16 @@ namespace Foothold
                         return outpost.groupName;
                     }
                 }
+                foreach (Building building in outpost.buildings)
+                {
+                    GameObject standing = KerbalKonstructs.API.getStaticInstanceByUUID(building.uuid)?.gameObject;
+                    if (standing != null && Vector3d.Distance(standing.transform.position, here) < 1000d)
+                    {
+                        return outpost.groupName;
+                    }
+                }
             }
             return null;
-        }
-
-        public static string NewOutpostName(CelestialBody body)
-        {
-            string name = body.displayName.Replace("^N", "") + " Outpost";
-            string unique = name;
-            for (int i = 2; FootholdScenario.Instance.GetOutpost(body.name, unique) != null || KerbalKonstructs.API.GetGroupCenter(unique, body.name) != null; i++)
-            {
-                unique = name + " " + i;
-            }
-            return unique;
         }
 
 
