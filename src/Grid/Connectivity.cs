@@ -86,33 +86,5 @@ namespace Foothold
             }
         }
 
-
-        /// <summary>
-        /// Would a building of this definition at this cell and heading overlap another building, and would it touch
-        /// the network (a connected, finished building)? For the placement check.
-        /// </summary>
-        public static void CheckPlacement(Colony colony, BuildingDefinition definition, HexCoord center, float heading, string ignoreUuid,
-            out bool overlaps, out bool touchesNetwork)
-        {
-            overlaps = false;
-            touchesNetwork = false;
-            List<CellPart> footprint = Footprint.Of(definition, center, heading);
-            foreach (Building other in colony.buildings)
-            {
-                if (other.uuid == ignoreUuid)
-                {
-                    continue;
-                }
-                List<CellPart> theirs = other.Parts;
-                if (Footprint.AnyOverlap(footprint, theirs))
-                {
-                    overlaps = true;
-                }
-                else if (!touchesNetwork && other.connected && other.state == BuildingState.Active && Footprint.AnyTouch(footprint, theirs))
-                {
-                    touchesNetwork = true;
-                }
-            }
-        }
     }
 }

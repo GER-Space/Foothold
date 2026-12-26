@@ -146,7 +146,8 @@ namespace Foothold
             Kit.Button(details, BuildingPlacement.Active ? "Placing…" : selected.isCore && colony == null ? "Found the colony here" : "Place in the colony",
                 () => BuildingPlacement.Start(place, colony, FlightGlobals.ActiveVessel), bindings,
                 () => !BuildingPlacement.Active && BuildingPlacement.CannotPlace(place, colony, FlightGlobals.ActiveVessel) == null, height: 34f);
-            Kit.Label(details, "Snaps to the hex grid and turns in 60° steps (KK's placement editor: Q / E)." +
+            Kit.Label(details, "Click a cell of the hex grid to put it there, click it again to place it; Q / E turn it." +
+                (selected.side == 1 ? " Green cells can be used, yellow ones aren't connected yet, red ones are taken." : "") +
                 (selected.AutoLayout ? " The road lays itself out from its neighbors." :
                  selected.IsTunnel ? " Once placed, it turns to the airlock or tunnel next to it. For a junction, pick the shape with the Variant row of KK's placement editor." :
                  selected.layouts.Count > 0 ? " Pick its shape with the Variant row of KK's placement editor." : ""), 11f, Kit.Colors.Muted);

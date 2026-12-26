@@ -749,7 +749,7 @@ namespace Foothold
         }
 
         /// <summary>Vertex colours with alpha, no lighting, both sides, the given depth test and opacity</summary>
-        private static Material PreviewMaterial(CompareFunction zTest, float opacity)
+        internal static Material PreviewMaterial(CompareFunction zTest, float opacity)
         {
             Shader shader = Shader.Find("Hidden/Internal-Colored");
             if (shader == null)
