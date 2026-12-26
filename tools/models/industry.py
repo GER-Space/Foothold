@@ -173,8 +173,8 @@ def refinery(start):
     sf.yard(s, "apron", Frame(hx + 13.5, hy, -90), -4.8, 4.8, 1.6, 9.6)
     # the arc smelter, standing in the hall and through its roof: a drum with glowing slots, electrodes on top
     ax = hx - 4.5
-    s.add_part("smelter", MECH, lambda bm: lathe(bm, (ax, hy, T), [(0, 8.0), (5.0, 8.0), (5.0, 11.4), (4.4, 12.0), (4.4, 15.2), (3.4, 16.6), (0, 16.6)], 16), mat="Mech", around=(ax, hy))
-    s.add_part("smelter_skirt", HULL, lambda bm: lathe(bm, (ax, hy, T), ring_profile(4.0, 5.5, 9.6, 11.0, 0.35), 16, closed=True), mat="Hull", around=(ax, hy), collider=False)
+    s.add_part("smelter", MECH, lambda bm: sf.turned(bm, (ax, hy, T), [(0, 8.0), (5.0, 8.0), (5.0, 11.4), (4.4, 12.0), (4.4, 15.2), (3.4, 16.6), (0, 16.6)], 16, "plate", details=(4,)), mat="Mech", own_uv=True)
+    s.add_part("smelter_skirt", HULL, lambda bm: sf.turned(bm, (ax, hy, T), ring_profile(4.0, 5.5, 9.6, 11.0, 0.35), 16, per=2, closed=True), mat="Hull", own_uv=True, collider=False)
     for k, z in enumerate((12.4, 13.5, 14.6)):
         s.add_part("smelter_glow%d" % k, MOLTEN, lambda bm, z=z: lathe(bm, (ax, hy, T), ring_profile(4.0, 4.55, z, z + 0.5), 16, closed=True), shader="KSP/Unlit", collider=False)
     for k in range(8):

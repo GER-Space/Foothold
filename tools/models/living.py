@@ -77,19 +77,23 @@ def core(start):
         s.add_part("walk%d" % k, PAVING, lambda bm, f=f: sf.slab(bm, sf.rect(f, 10.8, RADIUS - 0.7, -w, w), 0.32, 0.1), mat="Concrete", collider=False)
 
     # the command tower: glazed floors between white decks, a flared cab on a stem, the mast under the crown
-    def turned(name, color, profile, closed=False, n=24, **kw):
-        s.add_part(name, color, lambda bm: lathe(bm, (0, 0, T), profile, n, closed=closed), around=O if kw.get("mat") in ("Hull", "Glazing", "Mech") and n > 12 else None, **kw)
+    def turned(name, color, profile, closed=False, details=(), **kw):
+        style, per = {"Hull": ("hull", 3), "Mech": ("plate", 1), "Glazing": ("panes", 1)}.get(kw.get("mat"), (None, 1))
+        if style:
+            s.add_part(name, color, lambda bm: sf.turned(bm, (0, 0, T), profile, 24, style, per, closed, details), own_uv=True, **kw)
+        else:
+            s.add_part(name, color, lambda bm: lathe(bm, (0, 0, T), profile, 24, closed=closed), **kw)
     turned("plinth", MECH_DARK, [(7.4, 0), (7.0, 0.6), (0, 0.6)], mat="Mech")
     turned("lobby", (1, 1, 1), [(6.2, 0.6), (6.2, 3.2), (0, 3.2)], mat="Glazing")
     turned("deck1", HULL, [(0, 3.2), (7.2, 3.2), (7.6, 3.6), (7.4, 4.3), (6.6, 4.6), (0, 4.6)], mat="Hull")
     turned("deck1_band", BLUE, ring_profile(7.0, 7.72, 3.68, 4.0), True, mat="Hull", collider=False)
     turned("deck1_light", LED, ring_profile(6.5, 7.0, 3.05, 3.24), True, shader="KSP/Unlit", collider=False)
     turned("floor2", (1, 1, 1), [(5.2, 4.6), (5.2, 6.9), (0, 6.9)], mat="Glazing")
-    turned("deck2", HULL, [(0, 6.9), (6.0, 6.9), (6.3, 7.2), (5.6, 7.9), (3.0, 8.6), (2.5, 10.0), (0, 10.0)], mat="Hull")
+    turned("deck2", HULL, [(0, 6.9), (6.0, 6.9), (6.3, 7.2), (5.6, 7.9), (3.0, 8.6), (2.5, 10.0), (0, 10.0)], mat="Hull", details=(3,))
     turned("deck2_light", LED, ring_profile(5.3, 5.8, 6.76, 6.94), True, shader="KSP/Unlit", collider=False)
-    turned("cab_floor", MECH_DARK, [(0, 9.6), (2.6, 9.6), (4.0, 10.6), (4.0, 11.0), (0, 11.0)], mat="Mech", collider=False)
+    turned("cab_floor", MECH_DARK, [(0, 9.6), (2.6, 9.6), (4.0, 10.6), (4.0, 11.0), (0, 11.0)], mat="Mech", collider=False, details=(1,))
     turned("cab", (1, 1, 1), [(3.8, 11.0), (4.9, 13.2), (0, 13.2)], mat="Glazing")
-    turned("cab_roof", HULL, [(0, 13.2), (5.3, 13.2), (5.4, 13.6), (3.6, 14.3), (0, 14.3)], mat="Hull")
+    turned("cab_roof", HULL, [(0, 13.2), (5.3, 13.2), (5.4, 13.6), (3.6, 14.3), (0, 14.3)], mat="Hull", details=(2,))
     turned("cab_band", BLUE, ring_profile(4.9, 5.5, 13.3, 13.55), True, mat="Hull", collider=False)
     sf.beacon(s, "mast", 0, 0, T + 14.3, 2.6)
     sf.dish(s, "dish", 1.6, -1.2, T + 14.2, 0.9, heading=-40)
@@ -144,11 +148,11 @@ def greenhouse(start):
                 x, y = r * math.cos(math.radians(a)), r * math.sin(math.radians(a))
                 s.add_part("post%d_%d_%d" % (k, j, a), MECH, lambda bm, x=x, y=y: lathe(bm, (x, y, T + 0.8), [(0.09, 0), (0.09, 2.35)], 5), collider=False, gloss=0.4)
     # the vertical farm: trays around a column, water rising in it
-    s.add_part("farm_foot", MECH_DARK, lambda bm: lathe(bm, (0, 0, T), [(5.4, 0), (5.0, 0.8), (0, 0.8)], 24), mat="Mech", around=O)
-    s.add_part("farm_column", HULL, lambda bm: lathe(bm, (0, 0, T), [(1.5, 0.6), (1.2, 14.0), (0, 14.6)], 16), mat="Hull", around=O)
+    s.add_part("farm_foot", MECH_DARK, lambda bm: sf.turned(bm, (0, 0, T), [(5.4, 0), (5.0, 0.8), (0, 0.8)], 24, "plate"), mat="Mech", own_uv=True)
+    s.add_part("farm_column", HULL, lambda bm: sf.turned(bm, (0, 0, T), [(1.5, 0.6), (1.2, 14.0), (0, 14.6)], 16, per=4), mat="Hull", own_uv=True)
     for k in range(6):
         z, r = 1.4 + 2.05 * k, 4.6 - 0.42 * k
-        s.add_part("tray%d" % k, HULL, lambda bm, z=z, r=r: lathe(bm, (0, 0, T), [(1.2, z), (r - 0.3, z), (r, z + 0.5), (1.2, z + 0.5)], 24), mat="Hull", around=O, collider=False)
+        s.add_part("tray%d" % k, HULL, lambda bm, z=z, r=r: sf.turned(bm, (0, 0, T), [(1.2, z), (r - 0.3, z), (r, z + 0.5), (1.2, z + 0.5)], 24, per=3), mat="Hull", own_uv=True, collider=False)
         s.add_part("tray%d_crop" % k, crops[k % 4], lambda bm, z=z, r=r: lathe(bm, (0, 0, T), [(1.2, z + 0.5), (r - 0.15, z + 0.5), (r - 0.35, z + 1.0), (1.2, z + 1.05)], 24), mat="Lawn", collider=False)
         s.add_part("tray%d_light" % k, GROW, lambda bm, z=z, r=r: lathe(bm, (0, 0, T), ring_profile(r - 0.8, r - 0.5, z - 0.12, z + 0.02), 24, closed=True), shader="KSP/Unlit", collider=False)
     for k in range(6):
@@ -156,5 +160,5 @@ def greenhouse(start):
         a = math.radians(60 * k + 30)
         x, y = 6.7 * math.cos(a), 6.7 * math.sin(a)
         s.add_part("water%d" % k, WATER, lambda bm, x=x, y=y: lathe(bm, (x, y, T), [(0.55, 0.5), (0.55, 3.2), (0, 3.2)], 12), collider=False, gloss=0.95)
-        s.add_part("water%d_ends" % k, HULL, lambda bm, x=x, y=y: [lathe(bm, (x, y, T), p, 12) for p in ([(0.75, 0), (0.75, 0.6), (0, 0.6)], [(0, 3.1), (0.75, 3.1), (0.6, 3.7), (0, 3.7)])], mat="Hull", collider=False)
+        s.add_part("water%d_ends" % k, HULL, lambda bm, x=x, y=y: [sf.turned(bm, (x, y, T), p, 12, per=3) for p in ([(0.75, 0), (0.75, 0.6), (0, 0.6)], [(0, 3.1), (0.75, 3.1), (0.6, 3.7), (0, 3.7)])], mat="Hull", own_uv=True, collider=False)
     return s

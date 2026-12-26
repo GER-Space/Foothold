@@ -96,11 +96,14 @@ namespace Foothold
             }
         }
 
-        private static bool KeepVisible(Transform t)
-        {
-            // the platform of the static and its collider
-            return t.name == "ground" || t.name == "collider";
-        }
+        /// <summary>The platform of the static, which stays</summary>
+        private static bool IsPlatform(Renderer renderer) => renderer.name == "ground";
+
+        /// <summary>
+        /// The platform's collider, which stays too: an object of its own next to the ground mesh, or, in a model with
+        /// no other colliders (roads, platforms, the landing pad), on the object the ground mesh hangs on
+        /// </summary>
+        private static bool IsPlatform(Collider collider) => collider.name == "collider" || collider.transform.Find("ground") != null;
 
         /// <summary>
         /// The base's six corners in the static's frame (x, z), a meter inside its edges: the scaffold stands on the
@@ -135,7 +138,7 @@ namespace Foothold
                 bool any = false;
                 foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
                 {
-                    if (KeepVisible(renderer.transform))
+                    if (IsPlatform(renderer))
                     {
                         continue;
                     }
@@ -156,17 +159,18 @@ namespace Foothold
                         site.renderers.Add(renderer);
                     }
                 }
+                // only a platform: nothing to hide, no scaffold (and nothing may be switched off that no site remembers)
+                if (!any)
+                {
+                    return;
+                }
                 foreach (Collider collider in root.GetComponentsInChildren<Collider>(true))
                 {
-                    if (!KeepVisible(collider.transform) && collider.enabled)
+                    if (!IsPlatform(collider) && collider.enabled)
                     {
                         collider.enabled = false;
                         site.colliders.Add(collider);
                     }
-                }
-                if (!any)
-                {
-                    return;
                 }
                 sites[uuid] = site;
                 site.height = -1f;

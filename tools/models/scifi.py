@@ -205,6 +205,69 @@ def _side_uv(style, side, k, segments, up):
     raise ValueError(style)
 
 
+# plain fields of the material maps for turned() (meters, lower left origin): u from seam to seam, v without any detail
+TURNED = {
+    "hull": (0.0, 3.25, 4.15, 7.4),        # the large panel, below its vent
+    "plate": (0.258, 1.508, 1.05, 1.94),   # Mech: a plain plate
+    "slots": (1.758, 2.758, 0.76, 1.72),   # Mech: the field of slots
+}
+
+
+def turned(bm, center, profile, segments=24, style="hull", per=1, closed=False, details=()):
+    """a lathe with UVs that follow its shape (own_uv=True): every panel is per segments wide, its seams lie exactly on
+    the edges between the segments and run on over all the rings of the profile, on flat tops towards the middle; no
+    hatch, vent or line of the map lies across an edge. style: "hull", "plate" (Mech) or "panes" (Glazing: one pane per
+    segment). details: the profile's parts (0: between its first two points) that get something extra on every other
+    panel: a hatch, flat on the panel's middle segment (hull), or slots (plate)"""
+    n = len(bm.faces)
+    lathe(bm, center, profile, segments, closed=closed)
+    uv = bm.loops.layers.uv.verify()
+    c = Vector(center)
+    pairs = list(zip(range(len(profile)), list(range(1, len(profile))) + [0]))
+    if not closed:
+        pairs.pop()
+    bm.faces.ensure_lookup_table()
+    for part, (a, b) in enumerate(pairs):
+        (ra, za), (rb, zb) = profile[a], profile[b]
+        if ra < 1e-5 and rb < 1e-5:
+            continue
+        length = math.hypot(rb - ra, zb - za)
+        up = zb >= za if abs(zb - za) > 1e-4 else rb < ra       # which end is the upper one (flat tops: the middle)
+        for i in range(segments):
+            f = bm.faces[n]
+            n += 1
+            q, panel = i % per, i // per
+            # the corners as lathe makes them: (along the segment, along the profile); the middle has only one
+            spots = [(0, 0), (1, 0), (1, 1), (0, 1)]
+            if ra < 1e-5:
+                spots = [(None, 0), (1, 1), (0, 1)]
+            elif rb < 1e-5:
+                spots = [(0, 0), (1, 0), (None, 1)]
+            if style == "hull" and part in details and panel % 2 == 0 and q == per // 2:
+                m = f.calc_center_median() - c
+                right = Vector((-m.y, m.x, 0)).normalized()
+                slope = Vector((m.x, m.y, 0)).normalized() * (rb - ra) + Vector((0, 0, zb - za))
+                slope = slope.normalized() * (1 if up else -1)
+                for l in f.loops:
+                    d = l.vert.co - c - m
+                    l[uv].uv = (HULL_HATCH + d.dot(right), 2.0 + d.dot(slope))
+                continue
+            if style == "panes":
+                u0, u1, v0, v1 = i % 8, i % 8 + 1, 0.0, 8.0
+            else:
+                u0, u1, v0, v1 = TURNED["slots" if style == "plate" and part in details and panel % 2 == 0 else style]
+            fill = style == "plate" and part in details         # slots fill the face
+            scale = (v1 - v0) / length if fill or length > v1 - v0 else 1.0
+            start = v0 + (0 if style == "panes" else (v1 - v0 - length * scale) / 2)
+            for l, (x, y) in zip(f.loops, spots):
+                if x is None:
+                    x = 0.0 if q < (per - 1) / 2 else 1.0 if q > (per - 1) / 2 else 0.5
+                    u = x
+                else:
+                    u = (q + x) / per
+                l[uv].uv = (u0 + (u1 - u0) * u, start + (y if up else 1 - y) * length * scale)
+
+
 def sweep_uvs(bm, rings, profile, along, u0=0.0, v0=0.0, stretch=1.0, arch=True):
     """UVs (own_uv=True) for a profile [(across, up)] swept along a path: u along the path, upright on both sides. arch:
     v runs up both flanks from the foot to the crown (the profile's middle), else once around the profile. The end caps
