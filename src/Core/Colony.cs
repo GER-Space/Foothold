@@ -194,6 +194,11 @@ namespace Foothold
             // where the statics are now (moved in KK's editor since they were placed)
             foreach (Building building in buildings)
             {
+                if (building.uuid == BuildingPlacement.PlacingUuid)
+                {
+                    // it's being moved: for the colony it stands where it was until it's placed
+                    continue;
+                }
                 KerbalKonstructs.Core.StaticInstance instance = KerbalKonstructs.API.getStaticInstanceByUUID(building.uuid);
                 if (instance != null)
                 {
@@ -208,10 +213,19 @@ namespace Foothold
                         " has no static in KK (model " + building.Definition?.model + " not loaded?)");
                 }
             }
-            Connectivity.Update(this);
+            Recalculate();
             Layouts.AutoLayout(this);
             Layouts.TurnTunnels(this);
+            if (HighLogic.LoadedSceneIsFlight || HighLogic.LoadedScene == GameScenes.SPACECENTER)
+            {
+                ColonyLaunches.UpdateLaunchSites(this);
+            }
+        }
 
+        /// <summary>Connections, storage capacities, homes and jobs, from what the colony knows (without KK)</summary>
+        private void Recalculate()
+        {
+            Connectivity.Update(this);
             Dictionary<string, double> capacities = new Dictionary<string, double>();
             foreach (Building building in WorkingBuildings)
             {
@@ -223,10 +237,6 @@ namespace Foothold
             }
             resources.SetCapacities(capacities);
             AssignHomesAndJobs();
-            if (HighLogic.LoadedSceneIsFlight || HighLogic.LoadedScene == GameScenes.SPACECENTER)
-            {
-                ColonyLaunches.UpdateLaunchSites(this);
-            }
         }
 
 
@@ -251,6 +261,10 @@ namespace Foothold
             }
         }
 
+        /// <summary>
+        /// From the save. Refresh it once KK has its statics of the same save, not before every scenario was loaded
+        /// (FootholdScenario.Start)
+        /// </summary>
         internal static Colony Load(ConfigNode node)
         {
             Colony colony = new Colony
@@ -296,7 +310,7 @@ namespace Foothold
                 job.hangar = buildingNode.GetValue("uuid");
                 colony.disassemblies.Add(job);
             }
-            colony.Refresh();
+            colony.Recalculate();
             return colony;
         }
     }

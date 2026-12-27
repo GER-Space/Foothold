@@ -169,7 +169,7 @@ namespace Foothold
 
         /// <summary>
         /// The edges of a road piece that lead somewhere, in the group's frame (edge numbering of the layouts at
-        /// heading 0): to every road next to it; to buildings only at its ends (when fewer than two roads meet it),
+        /// heading 0): to every road next to it; to buildings (not decoration) only at its ends (when fewer than two roads meet it),
         /// so a road along a building doesn't branch into it at every cell.
         /// </summary>
         private static HashSet<int> Links(Building road, Dictionary<HexCoord, List<KeyValuePair<CellPart, Building>>> cells, out string why)
@@ -189,7 +189,8 @@ namespace Foothold
                 foreach (KeyValuePair<CellPart, Building> other in list)
                 {
                     BuildingDefinition definition = other.Value.Definition;
-                    if (other.Value == road || definition == null)
+                    // (no road leads to a light or a flag)
+                    if (other.Value == road || definition == null || !definition.requiresColony)
                     {
                         continue;
                     }

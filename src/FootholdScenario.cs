@@ -134,6 +134,12 @@ namespace Foothold
             // after every scenario's OnLoad: KK has its statics from the save by now
             MaskPaths.Migrate();
             RemoveLostBuildings();
+            // where the buildings stand in this save: not in OnLoad, where KK can still have its statics from before a
+            // quickload or revert
+            foreach (Colony colony in colonies.Values)
+            {
+                colony.Refresh();
+            }
             Groups.FindLeftBehind();
         }
 
@@ -146,7 +152,14 @@ namespace Foothold
         {
             foreach (Outpost outpost in outposts.Values.ToList())
             {
-                foreach (Building building in outpost.buildings.Where(IsLost).ToList())
+                List<Building> lost = outpost.buildings.Where(IsLost).ToList();
+                if (lost.Count > 0 && lost.Count == outpost.buildings.Count)
+                {
+                    // as with a colony below
+                    Log.UserWarning(outpost.Key + ": KK knows none of its " + lost.Count + " statics; they are kept");
+                    continue;
+                }
+                foreach (Building building in lost)
                 {
                     outpost.buildings.Remove(building);
                     Log.UserWarning(outpost.Key + ": " + building.definitionName + " " + building.uuid + " doesn't exist in KK any more, removed from the outpost");
@@ -175,7 +188,6 @@ namespace Foothold
                     TakeOut(colony, building);
                     Log.UserWarning(colony.Key + ": " + building.definitionName + " " + building.uuid + " doesn't exist in KK any more, removed from the colony");
                 }
-                colony.Refresh();
                 Log.Screen(colony.groupName + ": " + lost.Count + " building(s) that don't stand there any more removed from the list (" +
                     string.Join(", ", lost.Select(b => b.Definition?.title ?? b.definitionName)) + ")");
             }
@@ -289,6 +301,11 @@ namespace Foothold
             foreach (Colony colony in colonies.Values)
             {
                 ColonySimulation.Advance(colony, now);
+                // the planet was scanned after the mine was placed
+                foreach (Building mine in colony.buildings.Where(b => b.WaitsForScan && b.uuid != BuildingPlacement.PlacingUuid))
+                {
+                    mine.ReadAbundance(KerbalKonstructs.API.getStaticInstanceByUUID(mine.uuid));
+                }
             }
         }
 
@@ -381,14 +398,16 @@ namespace Foothold
             ColonySimulation.Advance(colony, Planetarium.GetUniversalTime());
             Building removed = colony.GetBuilding(instance.UUID);
             string back = TakeOut(colony, removed);
+            bool gone = colony.buildings.Count == 0;
             if (removed.state == BuildingState.UnderConstruction)
             {
                 // a construction site given up (Cancel, or KK's Destroy)
-                Log.Screen((removed.Definition?.title ?? "Construction site") + " cancelled" + (back != "" ? ": " + back + " back in the stock" : ""));
+                Log.Screen((removed.Definition?.title ?? "Construction site") + " cancelled" + (back != "" && !gone ? ": " + back + " back in the stock" : ""));
             }
 
-            if (colony.buildings.Count == 0)
+            if (gone)
             {
+                ColonistTransfer.StockToVessels(colony);
                 ColonistTransfer.SendHome(colony);
                 colonies.Remove(colony.Key);
                 Groups.MayBeEmpty(colony.bodyName, colony.groupName);

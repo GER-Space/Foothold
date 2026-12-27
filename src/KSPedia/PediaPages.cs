@@ -182,7 +182,7 @@ namespace Foothold.KSPedia
             c.Text(Margin, y + 10f, Full, PediaCanvas.Height - y - 16f, Bullets(
                 "Engineer hours are for one engineer of level 0; each level adds " + N(FootholdSettings.engineerLevelBonus * 100d) + " %." +
                     (crate > 0d ? " A Material Kit Crate holds " + N(crate) + " " + kits + "." : ""),
-                "Work can't get ahead of the materials delivered. A site you cancel gives them back. Lights and flags cost nothing."), 15f, Palette.Muted);
+                "Work can't get ahead of the materials delivered. A site you cancel gives them back (a cancelled core: to vessels nearby). Lights and flags cost nothing."), 15f, Palette.Muted);
         }
 
         private static void Production(PediaCanvas c)
@@ -221,7 +221,7 @@ namespace Foothold.KSPedia
                 }
                 foreach (Recipe r in d.recipes.Where(r => r.outputs.Count > 0))
                 {
-                    double speed = r.outputs.Any(o => LifeSupport.Resources.Contains(o.resource)) ? 1d : FootholdSettings.industrySpeed;
+                    double speed = (r.outputs.Any(o => LifeSupport.Resources.Contains(o.resource)) ? 1d : FootholdSettings.industrySpeed) * PediaFacts.DayLength();
                     uses.Add(r.inputs.Count == 0 ? "–" : Join(r.inputs.Select(i => N(i.amount * speed, "0.#") + " " + Resource(i.resource)), " + "));
                     makes.Add(Join(r.outputs.Select(o => N(o.amount * speed, "0.#") + " " + Resource(o.resource)), " + "));
                 }
@@ -302,7 +302,7 @@ namespace Foothold.KSPedia
             c.Text(right, Top + 30f, half, 250f, Bullets(
                 (needs.Count > 0 ? "A colonist needs " + Join(needs.Select(n => N(n.amount, "0.##") + " " + Resource(n.resource)), " and ") + " a day" : "Colonists eat") +
                     " (" + LifeSupport.ProfileName + "): " + N(FootholdSettings.rationFactor * 100d) + " % of a normal ration.",
-                "After " + N(FootholdSettings.strikeAfterDays, "0.#") + " days without enough food the workers strike: only buildings that make food keep running.",
+                "After " + N(FootholdSettings.strikeAfterDays / PediaFacts.DayLength(), "0.#") + " days without enough food the workers strike: only buildings that make food keep running.",
                 "Nobody dies and nobody leaves. Work goes on as soon as there is food again."), 16f, Palette.Text);
 
             float y = Top + 256f;
@@ -369,7 +369,7 @@ namespace Foothold.KSPedia
 
             float y = Top + 384f;
             c.Text(Margin, y, Full, 26f, "What a launch takes", 18f, Palette.Accent, Left, true);
-            double perDay = workshop != null ? workshop.recipes.SelectMany(r => r.outputs).Where(o => o.resource == FootholdSettings.shipPartsResource).Sum(o => o.amount) * FootholdSettings.industrySpeed : 0d;
+            double perDay = workshop != null ? workshop.recipes.SelectMany(r => r.outputs).Where(o => o.resource == FootholdSettings.shipPartsResource).Sum(o => o.amount) * FootholdSettings.industrySpeed * PediaFacts.DayLength() : 0d;
             List<string[]> rows = new List<string[]>();
             foreach (double tons in new[] { 2d, 5d, 10d, 25d, 50d })
             {

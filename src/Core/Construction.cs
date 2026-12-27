@@ -11,7 +11,7 @@ namespace Foothold
     /// colony's stock, or unloaded from vessels) and engineer hours; planned terrain work (levelled ground, strips)
     /// waits for engineer hours. Engineers on EVA within range carrying the tools (hammer and drill for buildings,
     /// pickaxe and shovel for terrain) and construction machines on landed vessels work while they are there (also in
-    /// time warp). Building work can't get ahead of the materials, and a site that isn't connected to the colony's
+    /// time warp); one with several jobs in range splits its time between them. Building work can't get ahead of the materials, and a site that isn't connected to the colony's
     /// network can't be built (cores always can).
     /// </summary>
     [KSPAddon(KSPAddon.Startup.Flight, false)]
@@ -27,6 +27,8 @@ namespace Foothold
             public double rate;
             /// <summary>The engineer on EVA, or null for a machine</summary>
             public Vessel eva;
+            /// <summary>The same for the same engineer or machine at every job</summary>
+            public uint id;
         }
 
         /// <summary>The engineers show their work: the job's tools in their hands</summary>
@@ -146,7 +148,7 @@ namespace Foothold
                         withoutTools++;
                         continue;
                     }
-                    workers.Add(new Worker { name = kerbal.name, rate = 1d + FootholdSettings.engineerLevelBonus * kerbal.experienceLevel, eva = vessel });
+                    workers.Add(new Worker { name = kerbal.name, rate = 1d + FootholdSettings.engineerLevelBonus * kerbal.experienceLevel, eva = vessel, id = vessel.rootPart.flightID });
                     continue;
                 }
                 foreach (FootholdConstructionMachine machine in vessel.FindPartModulesImplementing<FootholdConstructionMachine>())
@@ -155,7 +157,7 @@ namespace Foothold
                     machine.status = reason ?? "working";
                     if (reason == null)
                     {
-                        workers.Add(new Worker { name = machine.part.partInfo.title, rate = machine.workRate });
+                        workers.Add(new Worker { name = machine.part.partInfo.title, rate = machine.workRate, id = machine.part.flightID });
                     }
                 }
             }
@@ -251,39 +253,136 @@ namespace Foothold
                 return;
             }
             string bodyName = FlightGlobals.currentMainBody?.name;
+            List<Job> jobs = new List<Job>();
             foreach (Colony colony in FootholdScenario.Instance.Colonies.Where(c => c.bodyName == bodyName))
             {
-                Work(colony, hours);
-            }
-            foreach (Outpost outpost in FootholdScenario.Instance.Outposts.Where(o => o.bodyName == bodyName))
-            {
-                foreach (TerrainWork work in outpost.terrainWorks.Where(w => w.state == TerrainWorkState.Planned))
+                Job job = Sites(colony);
+                if (job != null)
                 {
-                    LevelGround(work, hours);
+                    jobs.Add(job);
+                }
+            }
+            List<TerrainWork> ready = new List<TerrainWork>();
+            foreach (TerrainWork work in FootholdScenario.Instance.Outposts.Where(o => o.bodyName == bodyName).SelectMany(o => o.terrainWorks)
+                .Where(w => w.state == TerrainWorkState.Planned && w.id != TerrainPlanner.EditingId).ToList())
+            {
+                if (work.workDone < work.HoursNeeded - 1e-6)
+                {
+                    jobs.Add(new Job { workers = WorkersAt(work, out int _), tools = FootholdSettings.terrainTools, left = work.HoursNeeded - work.workDone, terrain = work });
+                }
+                else
+                {
+                    ready.Add(work);
+                }
+            }
+
+            Share(jobs, hours);
+            foreach (Job job in jobs.Where(j => j.done > 0d))
+            {
+                ShowWork(job.workers, job.tools);
+            }
+            foreach (Job job in jobs)
+            {
+                if (job.colony != null)
+                {
+                    Work(job.colony, job.done);
+                }
+                else
+                {
+                    job.terrain.workDone = Math.Min(job.terrain.HoursNeeded, job.terrain.workDone + job.done);
+                    if (job.terrain.workDone >= job.terrain.HoursNeeded - 1e-6)
+                    {
+                        ready.Add(job.terrain);
+                    }
+                }
+            }
+            foreach (TerrainWork work in ready)
+            {
+                Finish(work);
+            }
+        }
+
+
+        /// <summary>Work that engineers and machines can do now: a colony's sites, or a terrain work</summary>
+        internal class Job
+        {
+            public List<Worker> workers;
+            public string[] tools;
+            /// <summary>Hours that can be done now</summary>
+            public double left;
+            /// <summary>Hours done in this step</summary>
+            public double done;
+            public Colony colony;
+            public TerrainWork terrain;
+        }
+
+        // how many jobs a worker had in the last step
+        private static readonly Dictionary<uint, int> jobsOf = new Dictionary<uint, int>();
+
+        /// <summary>The share of a worker's time that each of its jobs gets (1: it has one, or none)</summary>
+        public static double Share(Worker worker) => jobsOf.TryGetValue(worker.id, out int count) && count > 1 ? 1d / count : 1d;
+
+        /// <summary>
+        /// Shares out the workers' time: nobody is at two jobs at once. Each worker's hours are split evenly between the
+        /// jobs within its range; what a job has no use for any more goes to the others.
+        /// </summary>
+        internal static void Share(List<Job> jobs, double hours)
+        {
+            jobsOf.Clear();
+            foreach (IGrouping<uint, KeyValuePair<Worker, Job>> own in jobs.Where(j => j.left > 0d)
+                .SelectMany(j => j.workers.Select(w => new KeyValuePair<Worker, Job>(w, j))).GroupBy(p => p.Key.id).ToList())
+            {
+                List<Job> open = own.Select(p => p.Value).ToList();
+                jobsOf[own.Key] = open.Count;
+                double time = own.First().Key.rate * hours;
+                while (time > 1e-9 && (open = open.Where(j => j.left > 1e-9).ToList()).Count > 0)
+                {
+                    double share = time / open.Count;
+                    foreach (Job job in open)
+                    {
+                        double done = Math.Min(share, job.left);
+                        job.left -= done;
+                        job.done += done;
+                        time -= done;
+                    }
                 }
             }
         }
 
-        private static void Work(Colony colony, double hours)
+        private static IEnumerable<Building> SitesOf(Colony colony) => colony.buildings.Where(b => b.state == BuildingState.UnderConstruction && b.Definition != null);
+
+        /// <summary>A colony's construction sites, with what the stock has for them: the work that can be done on them, or null without sites</summary>
+        private static Job Sites(Colony colony)
         {
-            List<Building> sites = colony.buildings.Where(b => b.state == BuildingState.UnderConstruction && b.Definition != null).ToList();
+            List<Building> sites = SitesOf(colony).ToList();
             if (sites.Count == 0)
             {
-                return;
+                return null;
             }
-            List<Worker> workers = EngineersAt(colony, out int _);
-            double work = workers.Sum(w => w.rate) * hours;
-            bool finished = false;
-            bool worked = false;
             foreach (Building site in sites)
             {
                 SupplyFromStock(colony, site);
+            }
+            return new Job
+            {
+                workers = EngineersAt(colony, out int _),
+                tools = FootholdSettings.buildTools,
+                left = sites.Where(s => s.connected).Sum(s => Math.Max(0d, s.WorkPossible)),
+                colony = colony
+            };
+        }
+
+        /// <summary>Hours of work on a colony's sites, one after the other</summary>
+        private static void Work(Colony colony, double work)
+        {
+            bool finished = false;
+            foreach (Building site in SitesOf(colony).ToList())
+            {
                 if (work > 0d && site.connected)
                 {
                     double done = Math.Min(work, Math.Max(0d, site.WorkPossible));
                     site.workDone += done;
                     work -= done;
-                    worked |= done > 0d;
                 }
                 if (site.ConstructionDone)
                 {
@@ -294,28 +393,15 @@ namespace Foothold
                     Log.Screen(colony.groupName + ": " + site.Definition.title + " is finished");
                 }
             }
-            if (worked)
-            {
-                ShowWork(workers, FootholdSettings.buildTools);
-            }
             if (finished)
             {
                 colony.Refresh();
             }
         }
 
-        private static void LevelGround(TerrainWork work, double hours)
+        /// <summary>A terrain work with all its hours done: the ground is levelled when nobody stands there</summary>
+        private static void Finish(TerrainWork work)
         {
-            if (work.workDone < work.HoursNeeded - 1e-6)
-            {
-                List<Worker> workers = WorkersAt(work, out int _);
-                work.workDone = Math.Min(work.HoursNeeded, work.workDone + workers.Sum(w => w.rate) * hours);
-                ShowWork(workers, FootholdSettings.terrainTools);
-            }
-            if (work.workDone < work.HoursNeeded - 1e-6)
-            {
-                return;
-            }
             CelestialBody body = FlightGlobals.GetBodyByName(work.bodyName);
             List<Vessel> inArea = work.VesselsInArea(body);
             if (inArea.Count > 0)

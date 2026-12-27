@@ -21,7 +21,7 @@ namespace Foothold
     {
         public static TerrainPlanner Instance { get; private set; }
 
-        /// <summary>The planned work being edited (its marker isn't drawn meanwhile), or null</summary>
+        /// <summary>The planned work being edited (nobody works on it and its marker isn't drawn meanwhile), or null</summary>
         public static string EditingId => Instance != null && Instance.work != null ? Instance.original?.id : null;
         public static bool IsOpen => Instance != null && Instance.work != null;
 
@@ -199,6 +199,12 @@ namespace Foothold
             }
             if (FlightGlobals.currentMainBody != body || FootholdScenario.Instance == null)
             {
+                Close();
+                return;
+            }
+            if (original != null && !FootholdScenario.Instance.Outposts.Any(o => o.terrainWorks.Contains(original)))
+            {
+                // cancelled in the terrain window meanwhile
                 Close();
                 return;
             }

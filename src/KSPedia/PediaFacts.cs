@@ -6,6 +6,8 @@ namespace Foothold.KSPedia
     /// <summary>What the pages need to know from the game besides Foothold's configs</summary>
     public static class PediaFacts
     {
+        /// <summary>How many config days (Days.Seconds) a day of the player's calendar has</summary>
+        public static Func<double> DayLength = () => 1d;
         /// <summary>Tons per unit of a resource (0: unknown)</summary>
         public static Func<string, double> Density = r => 0d;
         /// <summary>Units of a resource in Foothold's crate for it (0: none)</summary>

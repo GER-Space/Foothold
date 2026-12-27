@@ -291,6 +291,29 @@ namespace Foothold
             return moved;
         }
 
+        /// <summary>
+        /// When a colony is gone (its founding cancelled, its last building removed), its stock goes into the vessels on
+        /// the ground within range, as far as they have room for it. Tells the player what went where and what is lost.
+        /// </summary>
+        public static void StockToVessels(Colony colony)
+        {
+            GroupCenter center = KerbalKonstructs.API.GetGroupCenter(colony.groupName, colony.bodyName);
+            System.Collections.Generic.List<Vessel> vessels = new System.Collections.Generic.List<Vessel>();
+            if (center?.gameObject != null && HighLogic.LoadedSceneIsFlight)
+            {
+                Vector3d middle = center.gameObject.transform.position;
+                vessels = FlightGlobals.VesselsLoaded.Where(v => v.mainBody.name == colony.bodyName && OnGround(v) &&
+                    Vector3d.Distance(v.GetWorldPos3D(), middle) <= FootholdSettings.moveInRange).ToList();
+            }
+            foreach (string resource in colony.resources.Resources.Where(r => colony.resources.Amount(r) > 0d).ToList())
+            {
+                double loaded = vessels.Sum(v => Load(colony, v, resource));
+                double lost = colony.resources.Amount(resource);
+                Log.Screen(colony.groupName + " is gone: " + (loaded > 0d ? loaded.ToString("0.#") + " " + resource + " back in the vessels" : "") +
+                    (lost > 0.05d ? (loaded > 0d ? ", " : "") + lost.ToString("0.#") + " " + resource + " lost (no room)" : ""));
+            }
+        }
+
         /// <summary>Moves up to amount of a resource from the colony's stock into the vessel's tanks</summary>
         public static double Load(Colony colony, Vessel vessel, string resource, double amount = double.MaxValue)
         {

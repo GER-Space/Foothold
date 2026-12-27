@@ -98,6 +98,7 @@
     <Compile Include="Core\Building.cs" />
     <Compile Include="Core\Colonist.cs" />
     <Compile Include="Core\ColonyLaunches.cs" />
+    <Compile Include="Core\ColonyLaunchFunds.cs" />
     <Compile Include="Core\Recycling.cs" />
     <Compile Include="Core\Disassembly.cs" />
     <Compile Include="Core\Groups.cs" />
@@ -131,6 +132,7 @@
     <Compile Include="Recruitment\ColonistRecruitment.cs" />
     <Compile Include="Recruitment\CrewCountPatch.cs" />
     <Compile Include="Simulation\ColonySimulation.cs" />
+    <Compile Include="Simulation\Days.cs" />
     <Compile Include="Simulation\ResourceScan.cs" />
     <Compile Include="Terrain\GroundSlabs.cs" />
     <Compile Include="Terrain\TerrainMarkers.cs" />

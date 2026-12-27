@@ -154,13 +154,13 @@ namespace Foothold
         {
             double margin = DecalMargin(body);
             decalMargin = margin;
-            if (!ChooseMap(length + 2d * margin, width + 2d * margin, MinDecalRadius(body), out mapName, out decalRadius))
+            if (!ChooseDecal(body, out mapName, out decalRadius, out bool turned))
             {
                 Log.UserWarning("Terrain work " + id + ": no height map fits " + length + " × " + width + " m");
                 return false;
             }
             string name = KerbalKonstructs.API.PlaceMapDecal(bodyName, latitude, longitude, decalRadius, mapName, null, altitude - FootholdSettings.slabDecalSink, 0d,
-                heading, groupName, true, "Foothold_" + id, true);
+                turned ? (heading + 90f) % 360f : heading, groupName, true, "Foothold_" + id, true);
             if (name == null)
             {
                 Log.UserWarning("Terrain work " + id + ": no map decal could be placed");
@@ -185,15 +185,15 @@ namespace Foothold
             {
                 return true;
             }
+            // (another map: older versions levelled a work that's wider than long only as wide as it's long)
             bool decalMissing = decalNames.Count == 0 || decalNames.Any(name => KerbalKonstructs.API.GetMapDecal(name) == null) ||
-                Math.Abs(decalMargin - DecalMargin(body)) > 0.5d;
+                Math.Abs(decalMargin - DecalMargin(body)) > 0.5d || ChooseDecal(body, out string map, out double _, out bool _) && map != mapName;
             bool slabMissing = string.IsNullOrEmpty(slabUuid) || KerbalKonstructs.API.getStaticInstanceByUUID(slabUuid) == null;
             if ((decalMissing || slabMissing) && VesselsInArea(body).Count > 0)
             {
                 return false;       // later, when nobody stands there
             }
-            if (decalNames.Count == 0 || decalNames.Any(name => KerbalKonstructs.API.GetMapDecal(name) == null) ||
-                Math.Abs(decalMargin - DecalMargin(body)) > 0.5d)
+            if (decalMissing)
             {
                 foreach (string name in decalNames.Where(name => KerbalKonstructs.API.GetMapDecal(name) != null))
                 {
@@ -205,7 +205,7 @@ namespace Foothold
                     Log.Normal("Terrain work " + id + ": map decal placed again");
                 }
             }
-            if (string.IsNullOrEmpty(slabUuid) || KerbalKonstructs.API.getStaticInstanceByUUID(slabUuid) == null)
+            if (slabMissing)
             {
                 if (PlaceSlab())
                 {
@@ -251,6 +251,17 @@ namespace Foothold
             state = TerrainWorkState.Planned;
         }
 
+
+        /// <summary>
+        /// The map decal for the work and its margin on each side. The maps' rectangles are longer than wide: for a work
+        /// that's wider than long the decal is turned by 90°.
+        /// </summary>
+        private bool ChooseDecal(CelestialBody body, out string map, out double radius, out bool turned)
+        {
+            double margin = DecalMargin(body);
+            turned = width > length;
+            return ChooseMap(Math.Max(length, width) + 2d * margin, Math.Min(length, width) + 2d * margin, MinDecalRadius(body), out map, out radius);
+        }
 
         /// <summary>
         /// The map and decal radius for this work: the map's rectangle length fits the work's length exactly (that sets
@@ -371,16 +382,15 @@ namespace Foothold
             {
                 return false;
             }
-            double margin = DecalMargin(body);
-            if (!ChooseMap(length + 2d * margin, width + 2d * margin, MinDecalRadius(body), out string map, out double radius))
+            if (!ChooseDecal(body, out string map, out double radius, out bool turned))
             {
                 return false;
             }
             string[] percent = map.Substring(map.LastIndexOf('_') + 1).Split('x');
             double side = 2d * radius;
             double spacing = VertexSpacing(body, latitude, longitude);
-            halfLength = side * double.Parse(percent[0]) / 200d + spacing;
-            halfWidth = side * double.Parse(percent[1]) / 200d + spacing;
+            halfLength = side * double.Parse(percent[turned ? 1 : 0]) / 200d + spacing;
+            halfWidth = side * double.Parse(percent[turned ? 0 : 1]) / 200d + spacing;
             return true;
         }
 

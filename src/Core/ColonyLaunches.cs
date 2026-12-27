@@ -15,7 +15,7 @@ namespace Foothold
     ///    has it: short of something, the vessel rolls out partly filled (the pre-launch check says so and asks);
     ///    the free resources (freeLaunchResources: ElectricCharge, IntakeAir: made on board) are always full,
     ///  - is launched without crew: the colony's residents board it in flight (Move out in the Foothold window),
-    ///  - costs no funds: KSP's charge for the vessel is paid back.
+    ///  - costs no funds, and needs none (ColonyLaunchFunds).
     /// The pad's size and mass limits are KK's own launch site limits (KK's pre-launch checks).
     /// </summary>
     public static class ColonyLaunches
@@ -165,8 +165,7 @@ namespace Foothold
         }
 
         /// <summary>
-        /// A vessel rolled out: from a colony's pad it takes what it needs from the stock, and KSP's charge for it is
-        /// paid back
+        /// A vessel rolled out: from a colony's pad it takes what it needs from the stock
         /// </summary>
         public static void OnRollout(ShipConstruct ship)
         {
@@ -176,8 +175,6 @@ namespace Foothold
                 return;
             }
             ColonySimulation.Advance(colony, Planetarium.GetUniversalTime());
-            // KSP charged the vessel as it was built (full): that's what is paid back
-            float cost = ship.GetShipCosts(out float _, out float _, ShipConstruction.ShipManifest);
             Dictionary<string, double> shares = FillShares(colony, ship);
             Dictionary<string, double> needs = new Dictionary<string, double>();
             needs[FootholdSettings.shipPartsResource] = colony.resources.Take(FootholdSettings.shipPartsResource, StructureParts(ship));
@@ -200,10 +197,6 @@ namespace Foothold
                     needs.TryGetValue(resource.resourceName, out double sum);
                     needs[resource.resourceName] = sum + taken;
                 }
-            }
-            if (Funding.Instance != null)
-            {
-                Funding.Instance.AddFunds(cost, TransactionReasons.VesselRollout);
             }
             Log.Screen(ship.shipName + " built at " + colony.groupName + ": " +
                 string.Join(", ", needs.Where(n => n.Value > 0d).Select(n => n.Value.ToString("0.#") + " " + n.Key)) +

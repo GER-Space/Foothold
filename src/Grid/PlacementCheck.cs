@@ -36,7 +36,7 @@ namespace Foothold
         public PlacementCheck(BuildingDefinition definition, ICollection<Taken> others)
         {
             this.definition = definition;
-            free = others.Count == 0 || definition != null && !definition.requiresColony;
+            free = others.Count == 0 || definition != null && (!definition.requiresColony || definition.isCore);
             foreach (Taken other in others)
             {
                 foreach (CellPart part in other.parts)

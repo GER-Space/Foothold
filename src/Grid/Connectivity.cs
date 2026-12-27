@@ -10,6 +10,7 @@ namespace Foothold
     /// The network grows from the colony's core buildings through finished buildings only. A building under
     /// construction that touches the network counts as connected (it can be built), but doesn't pass the
     /// connection on until it's finished.
+    /// Decoration (requiresColony = false: lights, flags) needs no connection and passes none on.
     /// </summary>
     public static class Connectivity
     {
@@ -20,7 +21,11 @@ namespace Foothold
             Dictionary<Building, List<CellPart>> parts = new Dictionary<Building, List<CellPart>>();
             foreach (Building building in colony.buildings)
             {
-                building.connected = false;
+                building.connected = building.Definition?.requiresColony == false;
+                if (building.connected)
+                {
+                    continue;
+                }
                 List<CellPart> own = building.Parts;
                 parts[building] = own;
                 foreach (CellPart part in own)

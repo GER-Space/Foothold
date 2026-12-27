@@ -209,12 +209,12 @@ namespace Foothold
             if (!d.requiresColony) lines.Add("Decoration: can stand anywhere, also at an outpost.");
             foreach (Recipe recipe in d.recipes)
             {
-                lines.Add("Makes " + string.Join(" + ", recipe.outputs.Select(o => o.amount.ToString("0.#") + " " + o.resource)) +
-                    (recipe.inputs.Count > 0 ? " from " + string.Join(" + ", recipe.inputs.Select(i => i.amount.ToString("0.#") + " " + i.resource)) : "") + " a day.");
+                lines.Add("Makes " + string.Join(" + ", recipe.outputs.Select(o => (o.amount * Days.Shown).ToString("0.#") + " " + o.resource)) +
+                    (recipe.inputs.Count > 0 ? " from " + string.Join(" + ", recipe.inputs.Select(i => (i.amount * Days.Shown).ToString("0.#") + " " + i.resource)) : "") + " a day.");
             }
             foreach (Mine mine in d.mines)
             {
-                lines.Add("Mines " + mine.resource + ": " + mine.perDayPerPercent.ToString("0.#") + " a day per percent of abundance at its spot.");
+                lines.Add("Mines " + mine.resource + ": " + (mine.perDayPerPercent * Days.Shown).ToString("0.#") + " a day per percent of abundance at its spot.");
             }
             if (d.storage.Count > 0)
             {

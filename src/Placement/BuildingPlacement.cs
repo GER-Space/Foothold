@@ -132,6 +132,8 @@ namespace Foothold
             FootholdScenario.Instance.pendingConstruction.Add(uuid);
             placingUuid = uuid;
             ShowGrid(group, vessel.mainBody.name, uuid);
+            // it starts in the middle of the colony, where the core stands: to the nearest cell where it can go
+            grid?.FindFreeCell();
         }
 
 
@@ -168,6 +170,7 @@ namespace Foothold
                 headingStep = 60f,
                 moveStep = CellStep,
                 snapPosition = Snap,
+                placementProblem = instance => grid != null ? grid.Problem(instance) : null,
                 onClosed = OnClosed
             };
         }
@@ -249,10 +252,13 @@ namespace Foothold
                 Groups.MayBeEmpty(instance.CelestialBody?.name, instance.Group);
                 API.RemoveStatic(instance.UUID);
             }
+            Colony moved = moving && !placed ? colony : null;
             placing = null;
             placingUuid = null;
             colony = null;
             moving = false;
+            // back where it was
+            moved?.Refresh();
         }
     }
 }

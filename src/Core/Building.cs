@@ -38,8 +38,20 @@ namespace Foothold
         public float heading = 0f;
         public BuildingState state = BuildingState.Active;
 
-        /// <summary>Mines: the abundance (0..1) of each mined resource at the building's spot, read when it was placed</summary>
+        /// <summary>
+        /// Mines: the abundance (0..1) of each mined resource at the building's spot, read when it was placed, or once the
+        /// planet is scanned (empty before)
+        /// </summary>
         public Dictionary<string, double> abundance = new Dictionary<string, double>();
+        /// <summary>The abundance was read from the scanned planet's map in this scene (not saved)</summary>
+        private bool abundanceRead = false;
+
+        /// <summary>
+        /// A mine without a result yet: none (its planet wasn't scanned when it was placed), or 0, which older versions
+        /// also saved for a planet that wasn't scanned
+        /// </summary>
+        public bool WaitsForScan => !abundanceRead && Definition is BuildingDefinition definition &&
+            definition.mines.Any(m => !abundance.TryGetValue(m.resource, out double value) || value <= 0d);
 
         /// <summary>Connected to a core (recalculated, not saved)</summary>
         public bool connected = false;
@@ -99,9 +111,9 @@ namespace Foothold
         /// <summary>
         /// The building's cell (and, for mines, the abundance at its spot) from where its static is now. KK fires
         /// OnStaticPlaced when a static is spawned, before it is moved into place, so this is read again whenever
-        /// the colony refreshes. Returns true when the cell changed.
+        /// the colony refreshes.
         /// </summary>
-        public bool UpdatePlace(KerbalKonstructs.Core.StaticInstance instance)
+        public void UpdatePlace(KerbalKonstructs.Core.StaticInstance instance)
         {
             // a static whose model belongs to another definition now (a layout of it, or an old save's tunnel pieces)
             BuildingDefinition byModel = BuildingDatabase.GetByModel(instance.model?.name);
@@ -112,23 +124,33 @@ namespace Foothold
             Layouts.Sync(this, instance);
             HexCoord newCell = HexCoord.FromLocal(instance.RelativePosition, FootholdSettings.cellEdge);
             heading = HeadingOf(instance);
-            bool changed = !newCell.Equals(cell) || abundance.Count == 0;
-            cell = newCell;
-            BuildingDefinition definition = Definition;
-            if (changed && definition != null && definition.mines.Count > 0 && instance.CelestialBody != null)
+            if (!newCell.Equals(cell))
             {
-                // the ground never runs out: the abundance is read once per spot
+                // another spot
+                cell = newCell;
                 abundance.Clear();
-                CelestialBody body = instance.CelestialBody;
-                UnityEngine.Vector3 position = instance.position;
-                double latitude = body.GetLatitude(position);
-                double longitude = body.GetLongitude(position);
-                foreach (Mine mine in definition.mines)
-                {
-                    abundance[mine.resource] = ResourceScan.Abundance(body, latitude, longitude, mine.resource);
-                }
+                abundanceRead = false;
             }
-            return changed;
+            if (WaitsForScan)
+            {
+                ReadAbundance(instance);
+            }
+        }
+
+        /// <summary>A mine's abundance at its spot, once per spot (the ground never runs out), if the planet is scanned</summary>
+        internal void ReadAbundance(KerbalKonstructs.Core.StaticInstance instance)
+        {
+            CelestialBody body = instance?.CelestialBody;
+            if (instance?.gameObject == null || !ResourceScan.IsScanned(body))
+            {
+                return;
+            }
+            foreach (Mine mine in Definition.mines)
+            {
+                // (KK keeps these up to date; its position in the world can only be used in scenes with the planet)
+                abundance[mine.resource] = ResourceScan.Abundance(body, instance.RefLatitude, instance.RefLongitude, mine.resource);
+            }
+            abundanceRead = true;
         }
 
         public bool Works => connected && state == BuildingState.Active && Definition != null;

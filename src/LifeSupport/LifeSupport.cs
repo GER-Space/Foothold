@@ -56,13 +56,13 @@ namespace Foothold
             if (chosen == null)
             {
                 Log.UserWarning("No FOOTHOLD_LIFE_SUPPORT profile found: colonists eat Food, 1 unit a day");
-                Needs = new List<Need> { new Need { resource = "Food", perSecond = 1d / KSPUtil.dateTimeFormatter.Day } };
+                Needs = new List<Need> { new Need { resource = "Food", perSecond = 1d / Days.Seconds } };
                 aliases["@food"] = Needs[0];
                 return;
             }
 
             ProfileName = chosen.GetValue("name") ?? "unnamed";
-            double secondsPerDay = KSPUtil.dateTimeFormatter.Day;
+            double secondsPerDay = Days.Seconds;
             foreach (ConfigNode needNode in chosen.GetNodes("NEED"))
             {
                 Need need = new Need { resource = needNode.GetValue("resource") };
@@ -105,7 +105,7 @@ namespace Foothold
             {
                 return null;
             }
-            amount *= need.perSecond * KSPUtil.dateTimeFormatter.Day;
+            amount *= need.perSecond * Days.Seconds;
             return need.resource;
         }
     }

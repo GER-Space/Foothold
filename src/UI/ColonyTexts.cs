@@ -78,7 +78,7 @@ namespace Foothold
             List<string> alerts = new List<string>();
             if (colony.OnStrike)
             {
-                alerts.Add("The colonists are on strike: no food for " + colony.hungryDays.ToString("0.0") + " days. Only food buildings work.");
+                alerts.Add("The colonists are on strike: no food for " + (colony.hungryDays / Days.Shown).ToString("0.0") + " days. Only food buildings work.");
             }
             else if (FoodDays(colony) < 5d)
             {
@@ -120,8 +120,13 @@ namespace Foothold
             {
                 return C(Kit.Colors.Good, "levelled");
             }
+            if (work.id == TerrainPlanner.EditingId)
+            {
+                return "being changed: the work waits";
+            }
             List<Construction.Worker> workers = Construction.WorkersAt(work, out int withoutTools);
-            double rate = workers.Sum(w => w.rate);
+            // their share for this work, when they have others to do as well
+            double rate = workers.Sum(w => w.rate * Construction.Share(w));
             double left = Math.Max(0d, work.HoursNeeded - work.workDone);
             if (left <= 1e-6)
             {

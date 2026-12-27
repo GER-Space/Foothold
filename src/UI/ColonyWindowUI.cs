@@ -346,15 +346,19 @@ namespace Foothold
 
         private string MineRate(Building building, Mine mine)
         {
+            if (building.WaitsForScan)
+            {
+                return "<color=" + Kit.RichHex(Kit.Colors.Warn) + ">" + colony.bodyName + " isn't scanned: it needs an orbital survey</color>";
+            }
             building.abundance.TryGetValue(mine.resource, out double abundance);
-            double perDay = mine.perDayPerPercent * abundance * 100d * colony.Efficiency(building) * FootholdSettings.industrySpeed;
+            double perDay = mine.perDayPerPercent * abundance * 100d * colony.Efficiency(building) * FootholdSettings.industrySpeed * Days.Shown;
             return perDay.ToString("0.#") + " " + mine.resource + " / day (" + (abundance * 100d).ToString("0.#") + " % here)";
         }
 
         private string RecipeRate(Building building, Recipe recipe)
         {
             bool lifeSupport = recipe.outputs.Any(o => LifeSupport.Resources.Contains(o.resource));
-            double factor = colony.Efficiency(building) * (lifeSupport ? 1d : FootholdSettings.industrySpeed);
+            double factor = colony.Efficiency(building) * (lifeSupport ? 1d : FootholdSettings.industrySpeed) * Days.Shown;
             string In(IEnumerable<ResourceAmount> list) => string.Join(" + ", list.Select(x => (x.amount * factor).ToString("0.#") + " " + x.resource));
             return (recipe.inputs.Count > 0 ? In(recipe.inputs) + " -> " : "") + In(recipe.outputs) + " / day";
         }

@@ -37,7 +37,7 @@ namespace Foothold
         private static void Step(Colony colony, double seconds)
         {
             ResourceLedger resources = colony.resources;
-            double days = seconds / KSPUtil.dateTimeFormatter.Day;
+            double days = seconds / Days.Seconds;
 
             foreach (Building building in colony.WorkingBuildings)
             {
@@ -106,7 +106,7 @@ namespace Foothold
                 }
                 return;
             }
-            colony.hungryDays += seconds / KSPUtil.dateTimeFormatter.Day * (1d - fed);
+            colony.hungryDays += seconds / Days.Seconds * (1d - fed);
             if (!wasOnStrike && colony.OnStrike)
             {
                 Log.Screen(colony.groupName + ": the colonists went hungry for too long and strike until they get food");

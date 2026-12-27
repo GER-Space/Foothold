@@ -7,6 +7,7 @@ namespace Foothold.KSPedia
     {
         internal static void Connect()
         {
+            PediaFacts.DayLength = () => Days.Shown;
             PediaFacts.Density = r => PartResourceLibrary.Instance?.GetDefinition(r)?.density ?? 0d;
             PediaFacts.ResourceTitle = r =>
             {

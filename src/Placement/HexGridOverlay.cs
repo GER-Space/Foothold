@@ -19,6 +19,7 @@ namespace Foothold
     public class HexGridOverlay : MonoBehaviour
     {
         private const int margin = 3;
+        private const int searchRings = 16;                 // for a free cell: about the reach of KK's editor (250 m)
         private const float lift = 0.35f;
         private const float width = 0.18f;
         private const float platformTop = 0.6f;             // of every building with a base, above its origin (tools/models)
@@ -128,7 +129,7 @@ namespace Foothold
                 {
                     title = building.Definition?.title ?? building.definitionName,
                     parts = parts,
-                    network = building.connected && building.state == BuildingState.Active
+                    network = building.connected && building.state == BuildingState.Active && building.Definition?.requiresColony != false
                 });
                 StaticInstance instance = API.getStaticInstanceByUUID(building.uuid);
                 if (instance?.gameObject == null)
@@ -277,6 +278,10 @@ namespace Foothold
             {
                 return;
             }
+            if (findFreeCellIn > 0 && --findFreeCellIn == 0)
+            {
+                MoveToFree();
+            }
             bool changed = false;
             if (Time.unscaledTime >= nextCheck)
             {
@@ -310,6 +315,57 @@ namespace Foothold
                 {
                     Click(mouse.Value);
                 }
+            }
+        }
+
+        /// <summary>Why the building can't be placed where it is now, or null (for "Place here" in KK's editor)</summary>
+        internal string Problem(StaticInstance instance)
+        {
+            if (instance?.gameObject == null || check == null)
+            {
+                return null;
+            }
+            heading = Building.HeadingOf(instance);
+            HexCoord cell = HexCoord.FromLocal(instance.gameObject.transform.localPosition, FootholdSettings.cellEdge);
+            return UseOf(cell, out string why) == CellUse.Blocked ? why : null;
+        }
+
+        // a new building looks for a free cell a few frames later, when KK's editor is set up for it (0: doesn't)
+        private int findFreeCellIn = 0;
+
+        internal void FindFreeCell() => findFreeCellIn = 3;
+
+        /// <summary>
+        /// Moves the building from a cell that's taken to the nearest one where it can go, best next to the colony's
+        /// network
+        /// </summary>
+        private void MoveToFree()
+        {
+            HexCoord start = HexCoord.FromLocal(Spot(new HexCoord(0, 0), true), FootholdSettings.cellEdge);
+            if (UseOf(start, out string _) != CellUse.Blocked)
+            {
+                return;
+            }
+            HexCoord? unconnected = null;
+            for (int ring = 1; ring <= searchRings; ring++)
+            {
+                foreach (HexCoord cell in start.Disk(ring).Where(c => HexCoord.Distance(c, start) == ring))
+                {
+                    CellUse use = UseOf(cell, out string _);
+                    if (use == CellUse.Good)
+                    {
+                        API.MovePlacedStatic(uuid, Spot(cell));
+                        return;
+                    }
+                    if (use == CellUse.Unconnected && unconnected == null)
+                    {
+                        unconnected = cell;
+                    }
+                }
+            }
+            if (unconnected.HasValue)
+            {
+                API.MovePlacedStatic(uuid, Spot(unconnected.Value));
             }
         }
 
