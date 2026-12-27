@@ -15,8 +15,8 @@ import os
 from PIL import Image, ImageDraw
 
 SIZE = 512
-LENGTHS = [10, 20, 30, 50, 75, 100]
-WIDTHS = [2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 75, 100]
+LENGTHS = [10, 20, 30, 50, 75]        # not more: a map decal fades out over the outer eighth on each side
+WIDTHS = [2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 75]
 
 here = os.path.dirname(os.path.abspath(__file__))
 out = os.path.join(here, "..", "GameData", "Foothold", "MapDecals")

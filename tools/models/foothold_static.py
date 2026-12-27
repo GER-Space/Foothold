@@ -267,15 +267,6 @@ class Static:
         self.white = _save_image("Foothold_White", self.out, np.ones((8, 8, 3)))
         print("%s: %d cells, %d outer edges, mask %d px (%.1f cm/px)" % (name, len(self.cells), n, self.mask_size, self.px * 100))
 
-    def set_square(self, half):
-        """A square footprint of 2 * half instead of hex cells (the ground slab)"""
-        self.cells = []
-        self.loop = [Vector((-half, -half, 0)), Vector((half, -half, 0)), Vector((half, half, 0)), Vector((-half, half, 0))]
-        self.offsets = mitred_offsets(self.loop)
-        self.half = half + SKIRT_OUT + 0.5
-        self.mask_size = 64
-        self.px = 2 * self.half / self.mask_size
-
     def cell_count(self):
         """Cells of the footprint as text: a half cell counts one half"""
         n = sum(1.0 if len(c) == 6 else 0.5 for c in self.cells)

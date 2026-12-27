@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using UnityEngine;
 
 namespace Foothold
 {
@@ -22,12 +23,12 @@ namespace Foothold
 
 
     /// <summary>
-    /// Levelled ground: a square or a strip, flat at one altitude. Made of one large Kerbal Konstructs map decal with
-    /// cull black and one of Foothold's height maps (Foothold_Rect_<L>x<W>, black with a white rectangle): only the
-    /// white rectangle is levelled. Small decals don't show on the terrain, so the decal is at least
-    /// FootholdSettings.minDecalRadius big and the shape is a smaller rectangle inside it. Of the maps that exist,
-    /// the one that gets the width closest is used (the length fits exactly). Saved with its decal's name, so it can
-    /// be removed.
+    /// Levelled ground: a square or a strip, flat at one altitude. Made of one Kerbal Konstructs map decal with cull
+    /// black and one of Foothold's height maps (Foothold_Rect_<L>x<W>, black with a white rectangle): only the white
+    /// rectangle is levelled. KSP levels the terrain at its vertices, tens of meters apart, so the rectangle reaches
+    /// over the work's edges to the next vertices (DecalMargin): the whole work is flat, and the terrain slopes back to
+    /// what it was outside of it. Small decals don't show on the terrain, so the decal is at least
+    /// FootholdSettings.minDecalRadius big. Saved with its decal's name, so it can be removed.
     /// </summary>
     public class TerrainWork
     {
@@ -53,18 +54,18 @@ namespace Foothold
 
         /// <summary>A short description: kind and size</summary>
         public string Title => (kind == TerrainWorkKind.Strip ? "Strip " : "Level area ") + length.ToString("0") + " × " + width.ToString("0") + " m";
-        /// <summary>The ground slab static (KK UUID) of a finished work, or null</summary>
+        /// <summary>
+        /// The ground slab (a KK static, its UUID) that older versions put on a finished work, or null. Restore removes it
+        /// </summary>
         public string slabUuid;
 
         /// <summary>The height map and decal radius used (when it was levelled)</summary>
         public string mapName;
         public double decalRadius;
-        /// <summary>The margin the decal was placed with (a decal from another margin is placed again)</summary>
-        public double decalMargin;
 
         /// <summary>The rectangles of the maps in GameData/Foothold/MapDecals (tools/make_decal_maps.py): length, width in percent</summary>
-        private static readonly int[] mapLengths = { 10, 20, 30, 50, 75, 100 };
-        private static readonly int[] mapWidths = { 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 75, 100 };
+        private static readonly int[] mapLengths = { 10, 20, 30, 50, 75 };
+        private static readonly int[] mapWidths = { 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 75 };
 
 
         /// <summary>
@@ -119,9 +120,7 @@ namespace Foothold
 
 
         /// <summary>
-        /// Levels the ground: places the decal (a save-game decal of the KK group) a little below and around the work,
-        /// for the rough shape of the terrain, and the ground slab on top, for the exact level ground (GroundSlabs
-        /// gives it the work's size). Called when the engineers finish the work.
+        /// Levels the ground: places the decal (a save-game decal of the KK group). Called when the engineers finish the work.
         /// </summary>
         public bool Apply()
         {
@@ -145,21 +144,18 @@ namespace Foothold
                 return false;
             }
             state = TerrainWorkState.Done;
-            PlaceSlab();
             return true;
         }
 
         /// <summary>Places the map decal (KK keeps it in the save game)</summary>
         private bool PlaceDecal(CelestialBody body)
         {
-            double margin = DecalMargin(body);
-            decalMargin = margin;
             if (!ChooseDecal(body, out mapName, out decalRadius, out bool turned))
             {
                 Log.UserWarning("Terrain work " + id + ": no height map fits " + length + " × " + width + " m");
                 return false;
             }
-            string name = KerbalKonstructs.API.PlaceMapDecal(bodyName, latitude, longitude, decalRadius, mapName, null, altitude - FootholdSettings.slabDecalSink, 0d,
+            string name = KerbalKonstructs.API.PlaceMapDecal(bodyName, latitude, longitude, decalRadius, mapName, null, altitude, 0d,
                 turned ? (heading + 90f) % 360f : heading, groupName, true, "Foothold_" + id, true);
             if (name == null)
             {
@@ -171,62 +167,51 @@ namespace Foothold
         }
 
         /// <summary>
-        /// A finished work whose decal or slab is gone (not in the save game: an older Foothold or KK, or a save made
-        /// before the work was finished) gets them again
+        /// A finished work whose decal is gone (not in the save game) or isn't the one it would get now (made by an older
+        /// version, or with other terrain settings) gets it again; the ground slab of an older version is removed.
+        /// Returns false when somebody stands there: inTheWay, later then.
         /// </summary>
-        public bool Restore()
+        public bool Restore(out List<Vessel> inTheWay)
         {
-            if (state != TerrainWorkState.Done)
-            {
-                return true;
-            }
+            inTheWay = new List<Vessel>();
             CelestialBody body = FlightGlobals.GetBodyByName(bodyName);
-            if (body == null)
+            if (state != TerrainWorkState.Done || body == null)
             {
                 return true;
             }
-            // (another map: older versions levelled a work that's wider than long only as wide as it's long)
-            bool decalMissing = decalNames.Count == 0 || decalNames.Any(name => KerbalKonstructs.API.GetMapDecal(name) == null) ||
-                Math.Abs(decalMargin - DecalMargin(body)) > 0.5d || ChooseDecal(body, out string map, out double _, out bool _) && map != mapName;
-            bool slabMissing = string.IsNullOrEmpty(slabUuid) || KerbalKonstructs.API.getStaticInstanceByUUID(slabUuid) == null;
-            if ((decalMissing || slabMissing) && VesselsInArea(body).Count > 0)
+            bool again = decalNames.Count == 0 || decalNames.Any(name => KerbalKonstructs.API.GetMapDecal(name) == null) ||
+                ChooseDecal(body, out string map, out double radius, out bool _) && (map != mapName || Math.Abs(radius - decalRadius) > 0.5d);
+            bool slab = !string.IsNullOrEmpty(slabUuid);
+            if (!again && !slab)
             {
-                return false;       // later, when nobody stands there
+                return true;
             }
-            if (decalMissing)
+            inTheWay = VesselsInArea(body);
+            if (inTheWay.Count > 0)
             {
-                foreach (string name in decalNames.Where(name => KerbalKonstructs.API.GetMapDecal(name) != null))
-                {
-                    KerbalKonstructs.API.RemoveMapDecal(name);
-                }
-                decalNames.Clear();
-                if (PlaceDecal(body))
-                {
-                    Log.Normal("Terrain work " + id + ": map decal placed again");
-                }
+                return false;
             }
-            if (slabMissing)
+            // (also with a slab: the ground lay a bit lower under it)
+            foreach (string name in decalNames.Where(name => KerbalKonstructs.API.GetMapDecal(name) != null))
             {
-                if (PlaceSlab())
-                {
-                    Log.Normal("Terrain work " + id + ": ground slab placed again");
-                }
+                KerbalKonstructs.API.RemoveMapDecal(name);
             }
+            decalNames.Clear();
+            if (PlaceDecal(body))
+            {
+                Log.Normal("Terrain work " + id + ": map decal placed again");
+            }
+            RemoveSlab();
             return true;
         }
 
-        public const string slabModel = "Foothold_GroundSlab";
-
-        /// <summary>Places the ground slab of a finished work (if it has none)</summary>
-        public bool PlaceSlab()
+        private void RemoveSlab()
         {
             if (!string.IsNullOrEmpty(slabUuid) && KerbalKonstructs.API.getStaticInstanceByUUID(slabUuid) != null)
             {
-                return true;
+                KerbalKonstructs.API.RemoveStatic(slabUuid);
             }
-            // on the terrain at the center; GroundSlabs builds its meshes at the work's own height
-            slabUuid = KerbalKonstructs.API.PlaceStatic(slabModel, bodyName, latitude, longitude, 0f, heading, false, groupName, inSavegame: true);
-            return slabUuid != null;
+            slabUuid = null;
         }
 
 
@@ -240,14 +225,7 @@ namespace Foothold
                 KerbalKonstructs.API.RemoveMapDecal(name);
             }
             decalNames.Clear();
-            if (!string.IsNullOrEmpty(slabUuid))
-            {
-                if (KerbalKonstructs.API.getStaticInstanceByUUID(slabUuid) != null)
-                {
-                    KerbalKonstructs.API.RemoveStatic(slabUuid);
-                }
-                slabUuid = null;
-            }
+            RemoveSlab();
             state = TerrainWorkState.Planned;
         }
 
@@ -258,39 +236,32 @@ namespace Foothold
         /// </summary>
         private bool ChooseDecal(CelestialBody body, out string map, out double radius, out bool turned)
         {
-            double margin = DecalMargin(body);
-            turned = width > length;
-            return ChooseMap(Math.Max(length, width) + 2d * margin, Math.Min(length, width) + 2d * margin, MinDecalRadius(body), out map, out radius);
+            DecalMargin(body, out double alongMargin, out double acrossMargin);
+            double l = length + 2d * alongMargin, w = width + 2d * acrossMargin;
+            turned = w > l;
+            return ChooseMap(Math.Max(l, w), Math.Min(l, w), MinDecalRadius(body), out map, out radius);
         }
 
         /// <summary>
-        /// The map and decal radius for this work: the map's rectangle length fits the work's length exactly (that sets
-        /// the decal size), the decal is at least minDecalRadius, and of those the map that gets the width closest wins.
-        /// The decal covers a square of twice its radius.
+        /// The map and decal radius for a rectangle: it covers the whole rectangle and levels as little as possible beyond it
+        /// (maps within 5 % of each other count the same: then the smallest decal, which clears the scatter in its whole
+        /// square). The decal's radius is at least minRadius; it covers a square of twice its radius.
         /// </summary>
         private static bool ChooseMap(double length, double width, double minRadius, out string map, out double radius)
         {
             map = null;
             radius = 0d;
-            double bestError = double.MaxValue;
-            double minSide = 2d * minRadius;
+            double bestExcess = double.MaxValue, bestSide = double.MaxValue;
             foreach (int l in mapLengths)
             {
-                double side = length * 100d / l;
-                if (side < minSide)
+                foreach (int w in mapWidths.Where(w => w <= l))
                 {
-                    continue;
-                }
-                foreach (int w in mapWidths)
-                {
-                    if (w > l)
+                    double side = Math.Max(2d * minRadius, Math.Max(length * 100d / l, width * 100d / w));
+                    double excess = Math.Round(side * l / 100d * (side * w / 100d) / (length * width) * 20d);
+                    if (excess < bestExcess || excess == bestExcess && side < bestSide)
                     {
-                        continue;
-                    }
-                    double error = Math.Abs(side * w / 100d - width) / width;
-                    if (error < bestError)
-                    {
-                        bestError = error;
+                        bestExcess = excess;
+                        bestSide = side;
                         map = "Foothold_Rect_" + l + "x" + w;
                         radius = side / 2d;
                     }
@@ -323,10 +294,7 @@ namespace Foothold
         }
 
         /// <summary>
-        /// The distance between the terrain's vertices at a spot at the finest level (m). The terrain is a cube with
-        /// its faces pushed out to the sphere (a gnomonic projection): a face's coordinates x, y run from -1 to 1 in
-        /// 2^maxLevel quads of 14 cells; one cell is 2 / (14 × 2^maxLevel) of them, and a step dx at x, y is
-        /// √(1 + y²) / (1 + x² + y²) × dx radians (along x; likewise along y).
+        /// The distance between the terrain's vertices at a spot at the finest level (m), along the longer side of its cells
         /// </summary>
         public static double VertexSpacing(CelestialBody body, double latitude, double longitude)
         {
@@ -335,44 +303,75 @@ namespace Foothold
             {
                 return 0d;
             }
-            Vector3d d = body.GetRelSurfaceNVector(latitude, longitude);
+            VertexSteps(latitude, longitude, pqs.radius, pqs.maxLevel, out Vector2d first, out Vector2d second);
+            return Math.Max(first.magnitude, second.magnitude);
+        }
+
+        /// <summary>
+        /// The two steps from a vertex of the terrain to the next ones at a spot at the finest level, in meters to the north
+        /// (x) and east (y). The terrain is a cube with its faces pushed out to the sphere (a gnomonic projection): a face's
+        /// coordinates u, v run from -1 to 1 in 2^maxLevel quads of 14 cells; one cell is 2 / (14 × 2^maxLevel) of them.
+        /// </summary>
+        internal static void VertexSteps(double latitude, double longitude, double radius, int maxLevel, out Vector2d first, out Vector2d second)
+        {
+            double lat = latitude * Math.PI / 180d, lon = longitude * Math.PI / 180d;
+            Vector3d d = new Vector3d(Math.Cos(lat) * Math.Cos(lon), Math.Sin(lat), Math.Cos(lat) * Math.Sin(lon));
+            Vector3d north = new Vector3d(-Math.Sin(lat) * Math.Cos(lon), Math.Cos(lat), -Math.Sin(lat) * Math.Sin(lon));
+            Vector3d east = new Vector3d(-Math.Sin(lon), 0d, Math.Cos(lon));
             double ax = Math.Abs(d.x), ay = Math.Abs(d.y), az = Math.Abs(d.z);
-            double major = Math.Max(ax, Math.Max(ay, az)), u, v;
+            Vector3d u, v;
+            double major = Math.Max(ax, Math.Max(ay, az));
             if (major == ax)
             {
-                u = d.y / ax; v = d.z / ax;
+                u = new Vector3d(0d, 1d, 0d); v = new Vector3d(0d, 0d, 1d);
             }
             else if (major == ay)
             {
-                u = d.x / ay; v = d.z / ay;
+                u = new Vector3d(1d, 0d, 0d); v = new Vector3d(0d, 0d, 1d);
             }
             else
             {
-                u = d.x / az; v = d.y / az;
+                u = new Vector3d(1d, 0d, 0d); v = new Vector3d(0d, 1d, 0d);
             }
-            double cell = 2d / ((PQS.cacheSideVertCount - 1) * Math.Pow(2d, pqs.maxLevel));
-            double q = 1d + u * u + v * v;
-            double factor = Math.Max(Math.Sqrt(1d + v * v), Math.Sqrt(1d + u * u)) / q;
-            return pqs.radius * cell * factor;
+            // the spot is at d / major on the cube; a step there, seen from the middle, is shorter by that distance
+            double step = radius * major * 2d / ((PQS.cacheSideVertCount - 1) * Math.Pow(2d, maxLevel));
+            first = new Vector2d(Vector3d.Dot(u, north), Vector3d.Dot(u, east)) * step;
+            second = new Vector2d(Vector3d.Dot(v, north), Vector3d.Dot(v, east)) * step;
         }
 
         /// <summary>
-        /// How much wider than the slab the decal levels the terrain on each side: the terrain is flat between its
-        /// vertices, so only a decal that reaches the next vertex beyond the slab's edge keeps every terrain triangle
-        /// under the slab below it; plus the skirt. The setting slabDecalMargin, if set, wins.
+        /// How far a triangle of the terrain can reach at a spot, along a heading and across it (m): the terrain is flat
+        /// between its vertices, so a triangle is level when all its corners are.
         /// </summary>
-        public double DecalMargin(CelestialBody body)
+        internal static void TriangleReach(double latitude, double longitude, double heading, double radius, int maxLevel, out double along, out double across)
         {
-            if (FootholdSettings.slabDecalMargin > 0d)
-            {
-                return FootholdSettings.slabDecalMargin;
-            }
-            return 1.05d * VertexSpacing(body, latitude, longitude) + GroundSlabs.skirtOut;
+            VertexSteps(latitude, longitude, radius, maxLevel, out Vector2d first, out Vector2d second);
+            double h = heading * Math.PI / 180d;
+            Vector2d ahead = new Vector2d(Math.Cos(h), Math.Sin(h)), right = new Vector2d(-Math.Sin(h), Math.Cos(h));
+            along = Math.Abs(Vector2d.Dot(first, ahead)) + Math.Abs(Vector2d.Dot(second, ahead));
+            across = Math.Abs(Vector2d.Dot(first, right)) + Math.Abs(Vector2d.Dot(second, right));
         }
 
         /// <summary>
-        /// The ground the finished work changes: the decal's rectangle (the slab plus DecalMargin on each side, as
-        /// the chosen height map has it) and one vertex spacing beyond it, where the terrain triangles reach from a
+        /// How much further than the work the decal levels the terrain at its ends (along) and its sides (across): as far as
+        /// a triangle of the terrain that begins in the work can reach, so all of the work is level. The setting
+        /// decalMargin, if set, wins.
+        /// </summary>
+        public void DecalMargin(CelestialBody body, out double along, out double across)
+        {
+            along = across = FootholdSettings.decalMargin;
+            PQS pqs = body?.pqsController;
+            if (FootholdSettings.decalMargin <= 0d && pqs != null)
+            {
+                TriangleReach(latitude, longitude, heading, pqs.radius, pqs.maxLevel, out along, out across);
+                along *= 1.03d;
+                across *= 1.03d;
+            }
+        }
+
+        /// <summary>
+        /// The ground the finished work changes: the decal's rectangle (the work plus DecalMargin on each side, as
+        /// the chosen height map has it) and one terrain triangle beyond it, where the ground slopes from a
         /// levelled vertex to one that isn't. Half its length (along the heading) and width, in meters.
         /// </summary>
         public bool AffectedArea(CelestialBody body, out double halfLength, out double halfWidth)
@@ -388,9 +387,13 @@ namespace Foothold
             }
             string[] percent = map.Substring(map.LastIndexOf('_') + 1).Split('x');
             double side = 2d * radius;
-            double spacing = VertexSpacing(body, latitude, longitude);
-            halfLength = side * double.Parse(percent[turned ? 1 : 0]) / 200d + spacing;
-            halfWidth = side * double.Parse(percent[turned ? 0 : 1]) / 200d + spacing;
+            double along = 0d, across = 0d;
+            if (body.pqsController is PQS pqs)
+            {
+                TriangleReach(latitude, longitude, heading, pqs.radius, pqs.maxLevel, out along, out across);
+            }
+            halfLength = side * double.Parse(percent[turned ? 1 : 0]) / 200d + along;
+            halfWidth = side * double.Parse(percent[turned ? 0 : 1]) / 200d + across;
             return true;
         }
 
@@ -445,7 +448,6 @@ namespace Foothold
             {
                 node.AddValue("map", mapName);
                 node.AddValue("decalRadius", decalRadius.ToString("R", inv));
-                node.AddValue("decalMargin", decalMargin.ToString("R", inv));
             }
             foreach (string name in decalNames)
             {
@@ -480,7 +482,6 @@ namespace Foothold
             node.TryGetValue("workDone", ref work.workDone);
             work.mapName = node.GetValue("map");
             node.TryGetValue("decalRadius", ref work.decalRadius);
-            node.TryGetValue("decalMargin", ref work.decalMargin);
             work.decalNames.AddRange(node.GetValues("decal"));
             work.slabUuid = node.GetValue("slab");
             return work;

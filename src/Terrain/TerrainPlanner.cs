@@ -318,7 +318,7 @@ namespace Foothold
                     (p.original != null && p.original.workDone > 0d ? " (" + Math.Min(p.original.workDone, p.work.HoursNeeded).ToString("0.#") + " done)" : ""), 13f);
                 Kit.Label(content, Muted("Terrain detail level " + (p.body.pqsController?.maxLevel ?? 0) + ": map decals at least " +
                     TerrainWork.MinDecalRadius(p.body).ToString("0") + " m radius. Drag the gizmo's arrows to move it (the up arrow sets the height), " +
-                    "or its ring to turn it. When it's done, a ground slab with a sloped edge gives the exact level ground."), 11f);
+                    "or its ring to turn it. KSP levels the terrain in steps of " + TerrainWork.VertexSpacing(p.body, p.work.latitude, p.work.longitude).ToString("0") + " m, so the changed ground reaches further than the work."), 11f);
 
                 RectTransform buttons = Kit.Row(content, 8f);
                 Kit.Spacer(buttons);

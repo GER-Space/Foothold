@@ -66,12 +66,11 @@ namespace Foothold
         public static double minDecalRadius = 0d;
 
         /// <summary>
-        /// Terrain work: the map decal levels the terrain this far below the ground slab (m), and this much wider on
-        /// each side (m). 0: worked out where the work is (TerrainWork.DecalMargin): the terrain's vertex spacing there
-        /// plus the slab's skirt, so every terrain triangle under the slab has all its corners levelled.
+        /// Terrain work: the map decal levels the terrain this much further than the work on each side (m). 0: worked out
+        /// where the work is (TerrainWork.DecalMargin): as far as a triangle of the terrain reaches there, so every one in the
+        /// work has all its corners levelled.
         /// </summary>
-        public static double slabDecalSink = 0.15d;
-        public static double slabDecalMargin = 0d;
+        public static double decalMargin = 0d;
 
         /// <summary>The resource off-world launches use up, shipPartsPerTon per ton of dry mass.</summary>
         public static string shipPartsResource = "RocketParts";
@@ -144,8 +143,7 @@ namespace Foothold
                 node.TryGetValue("hangarRecycleBonus", ref hangarRecycleBonus);
                 node.TryGetValue("recycleHoursPerTon", ref recycleHoursPerTon);
                 node.TryGetValue("minDecalRadius", ref minDecalRadius);
-                node.TryGetValue("slabDecalSink", ref slabDecalSink);
-                node.TryGetValue("slabDecalMargin", ref slabDecalMargin);
+                node.TryGetValue("decalMargin", ref decalMargin);
             }
             Log.Normal("Settings: cell edge " + cellEdge + " m, ship parts " + shipPartsResource + ", colonist trait " + colonistTrait);
         }
