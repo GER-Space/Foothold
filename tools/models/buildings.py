@@ -3,7 +3,8 @@ Foothold's buildings, one static per building in Buildings.cfg, on Foothold plat
 
     Foothold_Core_M, Foothold_Habitat_M, Foothold_Greenhouse_M         living.py: glass domes, joined by tunnels
     Foothold_Mine_M, Foothold_Refinery_M, Foothold_Workshop_L,
-    Foothold_Warehouse_M, Foothold_Hangar_M, Foothold_FuelDepot_M      industry.py: white hulls, joined by roads
+    Foothold_Warehouse_M, Foothold_Hangar_M, Foothold_FuelDepot_M      industry.py: white hulls, joined by roads;
+                                                                       mine and refinery have one airlock for a tunnel
 
 The front of a building (gates, docks, yards) faces +y (+z in KK). The shapes come from scifi.py and domekit.py, the
 textures from materials.py. The ground is the same as the platforms' (asphalt top, concrete edge, terrain skirt, snap
@@ -52,8 +53,8 @@ BUILDINGS = [
     ("Core", living.core, "Colony Core", "The heart of a colony: a glass dome over the command tower, curved office wings and gardens, with an airlock at every spot a tunnel can dock."),
     ("Habitat", living.habitat, "Habitat", "Homes for colonists: a glass dome over terraced houses around a park with a pond, with an airlock at every spot a tunnel can dock."),
     ("Greenhouse", living.greenhouse, "Greenhouse", "Food for the colony: a glass dome over rings of planting beds under grow lights and a vertical farm, with an airlock at every spot a tunnel can dock."),
-    ("Mine", industry.mine, "Mine", "Ore from below: a headframe of white pylons over the shaft with its winder house, an open belt up to the ore bunker over the truck bay, waste rock and a control module."),
-    ("Refinery", industry.refinery, "Refinery", "Ore into metal and fuel: a smelting hall with an arc smelter in its roof, an exhaust tower, sphere tanks, and an ore bunker filled from a ramp with a belt up into the hall."),
+    ("Mine", industry.mine, "Mine", "Ore from below: a giant drill screw under three arched legs that are bolted into the rock, a closed way for the ore into canisters, a crane that loads them onto rovers, radiators, a control cab and a crew module with an airlock."),
+    ("Refinery", industry.refinery, "Refinery", "Ore into metal and fuel: a wheel turns the mine's canisters over and empties them, a spinning furnace under a crown of radiators melts the ore, metal bars cool down on a casting line, three sphere tanks hold the fuel; a control room on the crew module with an airlock."),
     ("Workshop", industry.workshop, "Construction Workshop", "Vessel parts and material kits: an assembly hall, a glazed design office, and a gantry crane and robots at work on a rocket stage in the yard."),
     ("Warehouse", industry.warehouse, "Warehouse", "Storage: a hall under solar roofs with three docks, cargo pods in the yard."),
     ("Hangar", industry.hangar, "Hangar", "A shell to drive into with a lit apron and a control tower; a KK hangar that stores vessels."),
@@ -68,8 +69,11 @@ for key, make, title, description in BUILDINGS:
     if args.render:
         d = s.half
         n = "building_%s" % key.lower()
-        shots = [(n, (d * 0.95, d * 1.2, d * 0.72), (0, 0, 5)),                 # the front (+y): gates, docks and yards face it
-                  (n + "_back", (d * 1.0, -d * 1.2, d * 0.72), (0, 0, 5)),
+        high = max((o.matrix_world @ v.co).z for o in bpy.data.objects if o.type == 'MESH' for v in o.data.vertices)
+        f = max(1.0, high / 27.0)                                                # further away from the tall ones
+        up = (0, 0, 5 * f ** 2)
+        shots = [(n, (d * 0.95 * f, d * 1.2 * f, d * 0.72 * f), up),             # the front (+y): gates, docks and yards face it
+                  (n + "_back", (d * 1.0 * f, -d * 1.2 * f, d * 0.72 * f), up),
                   (n + "_close", (-d * 0.52, d * 1.02, d * 0.16), (0, 0, 7))]
         pods = [o for o in bpy.data.objects if o.name.startswith("airlocks_")]
         if pods:

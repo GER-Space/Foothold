@@ -10,7 +10,7 @@ canted walls over dark machinery, ribbon glazing, painted accents in the buildin
     tube            a pipe through points, with bends
     taper           a beam that gets thinner
     slab            a paved area with a sloped rim
-and small things: masts, haulers, crates, dishes, tanks, conveyor belts.
+and small things: masts, haulers, crates, dishes, tanks.
 
 Everything takes a bmesh and meters in model coordinates (x right, y forward, z up from the static's origin), or a
 Static (add_... functions). Overlays stand 10 cm or more off what they lie on: closer flickers in KSP.
@@ -601,28 +601,6 @@ def hauler(s, name, matrix, accent=ORANGE, load=ORE):
     s.add_part(name + "_nose", HULL, lambda bm: loft(bm, [[f(x, y, 1.25) for x, y in ((-1.1, 1.5), (1.1, 1.5), (1.1, 3.5), (-1.1, 3.5))],
                                                             [f(x, y, 2.5) for x, y in ((-0.9, 1.6), (0.9, 1.6), (0.9, 2.5), (-0.9, 2.5))]]), mat="Hull")
     s.add_part(name + "_eyes", LED, lambda bm: cbox(bm, f, (0, 3.45, 1.45), (1.7, 0.2, 0.16), 0.03), shader="KSP/Unlit", collider=False)
-
-
-def belt(s, name, a, b, accent=ORANGE, supports=(0.3, 0.65), width=1.7):
-    """a conveyor belt from a up to b: a dark trough between white side rails with a strip of light, ore on the belt,
-    on splayed legs"""
-    a, b = Vector(a), Vector(b)
-    d = (b - a).normalized()
-    side = Vector((-d.y, d.x, 0)).normalized()
-    up = side.cross(d) * -1 if side.cross(d).z < 0 else side.cross(d)
-    s.add_part(name, MECH_DARK, lambda bm: taper(bm, a, b, (width, 0.4), (width, 0.4), side), mat="Mech")
-    for k in (-1, 1):
-        o = side * (width / 2 + 0.1) * k + up * 0.22
-        s.add_part("%s_rail%+d" % (name, k), HULL, lambda bm, o=o: taper(bm, a + o, b + o, (0.22, 0.75), (0.22, 0.75), side), mat="Hull", collider=False)
-        l = side * (width / 2 + 0.26) * k + up * 0.22
-        s.add_part("%s_light%+d" % (name, k), LED, lambda bm, l=l: taper(bm, a + d * 0.4 + l, b - d * 0.4 + l, (0.12, 0.12), (0.12, 0.12), side), shader="KSP/Unlit", collider=False)
-    s.add_part(name + "_ore", ORE, lambda bm: taper(bm, a + up * 0.3, b + up * 0.3, (0.9, 0.3), (0.9, 0.3), side, 0.4), mat="Soil", collider=False)
-    for t in supports:
-        p = a.lerp(b, t)
-        for k in (-1, 1):
-            s.add_part("%s_leg%d%+d" % (name, int(t * 100), k), HULL_GREY,
-                       lambda bm, p=p, k=k: taper(bm, (p.x + side.x * 1.9 * k, p.y + side.y * 1.9 * k, T), p + side * 0.7 * k - up * 0.1, (0.55, 0.55), (0.35, 0.35), side), mat="Hull", collider=False)
-        s.add_part("%s_yoke%d" % (name, int(t * 100)), accent, lambda bm, p=p: taper(bm, p - side * (width / 2 + 0.45) - up * 0.3, p + side * (width / 2 + 0.45) - up * 0.3, (0.6, 0.35), (0.6, 0.35), d), mat="Hull", collider=False)
 
 
 def heap(bm, center, radius, height, seed=1, segments=28, rings=8):
