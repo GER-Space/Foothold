@@ -46,7 +46,7 @@ base_branch="master"
 protected_branches=("Dev" "master" "main" "HEAD")
 
 usage() {
-    sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 fail() {
