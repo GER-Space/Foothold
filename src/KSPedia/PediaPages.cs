@@ -17,7 +17,7 @@ namespace Foothold.KSPedia
     {
         private const PediaCanvas.Align Left = PediaCanvas.Align.Left, Center = PediaCanvas.Align.Center, Right = PediaCanvas.Align.Right;
         private const float Margin = 32f, Full = PediaCanvas.Width - 2f * Margin, Top = 88f;
-        private const int CostRows = 20;
+        private const int CostRows = 21;
 
         /// <summary>The pages in order; the first one belongs to the category itself</summary>
         public static List<PediaPage> All()
@@ -190,21 +190,31 @@ namespace Foothold.KSPedia
             // the chain, with the buildings that do it
             string ore = "Ore", metals = "Metals";
             BuildingDefinition mine = BuildingDatabase.All.FirstOrDefault(d => d.mines.Any(m => m.resource == ore)),
-                refinery = Maker(metals), workshop = Maker(FootholdSettings.shipPartsResource);
+                refinery = Maker(metals), workshop = Maker(FootholdSettings.shipPartsResource), fuel = Maker("LiquidFuel");
             float y = Top + 4f;
             if (mine != null && refinery != null && workshop != null)
             {
                 Station(c, 32f, y + 32f, 150f, mine.title, "digs " + Resource(ore));
-                Station(c, 262f, y + 32f, 170f, refinery.title, "smelts and refines");
+                // fuel has a refinery of its own, unless a patch lets one building make both
+                bool own = fuel != null && fuel != refinery;
+                Station(c, 262f, y, 170f, refinery.title, fuel == refinery ? "smelts and refines" : "smelts");
+                if (own)
+                {
+                    Station(c, 262f, y + 78f, 170f, fuel.title, "makes fuel");
+                    c.Arrow(182f, y + 64f, 260f, y + 104f, Palette.Accent);
+                }
                 Station(c, 512f, y, 230f, workshop.title, "builds");
                 Goods(c, 812f, y - 4f, 180f, Resource(FootholdSettings.shipPartsResource), "for launches");
                 Goods(c, 812f, y + 46f, 180f, Resource(FootholdSettings.constructionResource), "for new buildings");
-                Goods(c, 512f, y + 90f, 230f, "Rocket fuel", "for launches");
-                c.Arrow(182f, y + 62f, 260f, y + 62f, Palette.Accent);
-                c.Text(182f, y + 36f, 76f, 22f, Resource(ore), 14f, Palette.Muted, Center);
-                c.Arrow(432f, y + 48f, 510f, y + 30f, Palette.Accent);
-                c.Text(432f, y + 8f, 76f, 22f, Resource(metals), 14f, Palette.Muted, Center);
-                c.Arrow(432f, y + 78f, 510f, y + 108f, Palette.Accent);
+                c.Arrow(182f, y + 58f, 260f, y + 32f, Palette.Accent);
+                c.Text(182f, y + 14f, 70f, 22f, Resource(ore), 14f, Palette.Muted, Center);
+                c.Arrow(432f, y + 29f, 510f, y + 29f, Palette.Accent);
+                c.Text(432f, y + 3f, 76f, 22f, Resource(metals), 14f, Palette.Muted, Center);
+                if (fuel != null)
+                {
+                    Goods(c, 512f, y + 84f, 230f, "Rocket fuel", "for launches");
+                    c.Arrow(432f, own ? y + 107f : y + 46f, 510f, y + 107f, Palette.Accent);
+                }
                 c.Arrow(742f, y + 26f, 810f, y + 16f, Palette.Accent);
                 c.Arrow(742f, y + 36f, 810f, y + 64f, Palette.Accent);
                 y += 146f;
@@ -236,7 +246,7 @@ namespace Foothold.KSPedia
                 "Amounts are for a full staff: half the workers make half as much, none make nothing.",
                 "A mine needs a scanned planet and depends on the ore at its spot. The ground never runs out.",
                 "A building pauses when an input runs out or the storage is full.",
-                "Switch single products off in the Production tab, for example a refinery that should only make " + Resource(metals) + ".",
+                "Switch single products off in the Production tab, for example when there is enough of one in stock.",
                 FootholdSettings.shipPartsResource != null && workshop != null ? "While the " + workshop.title + " takes vessels apart, it makes nothing else." : null), 16f, Palette.Text);
         }
 
@@ -274,7 +284,7 @@ namespace Foothold.KSPedia
                 List<string> stores = Sorted.Where(d => d.storage.Any(a => a.resource == r))
                     .Select(d => d.title + " " + N(d.storage.Where(a => a.resource == r).Sum(a => a.amount))).ToList();
                 double crate = PediaFacts.Crate(r);
-                rows.Add(new[] { Resource(r), Lines(uses, 2), Lines(from, 1), stores.Count > 0 ? Lines(stores, 2) : "–", crate > 0d ? N(crate) : "–" });
+                rows.Add(new[] { Resource(r), Lines(uses, 1), Lines(from, 1), stores.Count > 0 ? Lines(stores, 2) : "–", crate > 0d ? N(crate) : "–" });
             }
             float y = c.Table(Margin, Top, new[]
             {

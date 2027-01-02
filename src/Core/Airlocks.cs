@@ -5,7 +5,7 @@ using UnityEngine;
 namespace Foothold
 {
     /// <summary>
-    /// The airlocks of the domed buildings, the mine and the refinery: they show only where something stands next to them. In the models every
+    /// The airlocks of the domed buildings, the mine and the refineries: they show only where something stands next to them. In the models every
     /// airlock is a transform "airlock_NN" at its port (the middle of the edge of the cell it leads out of); the two
     /// airlocks at a corner share an entrance pod, "airlocks_NN", their parent. An airlock shows (and has its
     /// colliders) when a building, road or tunnel, finished or still a construction site, touches its cell at that

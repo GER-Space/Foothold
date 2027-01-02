@@ -2,9 +2,9 @@
 Foothold's buildings, one static per building in Buildings.cfg, on Foothold platforms:
 
     Foothold_Core_M, Foothold_Habitat_M, Foothold_Greenhouse_M         living.py: glass domes, joined by tunnels
-    Foothold_Mine_M, Foothold_Refinery_M, Foothold_Workshop_L,
+    Foothold_Mine_M, Foothold_Refinery_M, Foothold_FuelRefinery_M, Foothold_Workshop_L,
     Foothold_Warehouse_M, Foothold_Hangar_M, Foothold_FuelDepot_M      industry.py: white hulls, joined by roads;
-                                                                       mine and refinery have one airlock for a tunnel
+                                                                       mine and refineries have one airlock for a tunnel
 
 The front of a building (gates, docks, yards) faces +y (+z in KK). The shapes come from scifi.py and domekit.py, the
 textures from materials.py. The ground is the same as the platforms' (asphalt top, concrete edge, terrain skirt, snap
@@ -54,7 +54,8 @@ BUILDINGS = [
     ("Habitat", living.habitat, "Habitat", "Homes for colonists: a glass dome over terraced houses around a park with a pond, with an airlock at every spot a tunnel can dock."),
     ("Greenhouse", living.greenhouse, "Greenhouse", "Food for the colony: a glass dome over rings of planting beds under grow lights and a vertical farm, with an airlock at every spot a tunnel can dock."),
     ("Mine", industry.mine, "Mine", "Ore from below: a giant drill screw under three arched legs that are bolted into the rock, a closed way for the ore into canisters, a crane that loads them onto rovers, radiators, a control cab and a crew module with an airlock."),
-    ("Refinery", industry.refinery, "Refinery", "Ore into metal and fuel: a wheel turns the mine's canisters over and empties them, a spinning furnace under a crown of radiators melts the ore, metal bars cool down on a casting line; a fuel plant splits the gases and fills canisters with fuel, oxidizer and monopropellant; a control room on the crew module with an airlock."),
+    ("Refinery", industry.refinery, "Metal Refinery", "Ore into metal: a wheel turns the mine's canisters over and empties them, a spinning furnace under a crown of radiators melts the ore, metal bars cool down on a casting line; a control room on the crew module with an airlock."),
+    ("FuelRefinery", industry.fuelrefinery, "Fuel Refinery", "Ore into fuel, oxidizer and monopropellant: two arms empty the mine's canisters into a roaster, cells around a cold tower split its gases, heads fill canisters for the fuel depot; a control room on the crew module with an airlock."),
     ("Workshop", industry.workshop, "Construction Workshop", "Vessel parts and material kits: an assembly hall, a glazed design office, and a gantry crane and robots at work on a rocket stage in the yard."),
     ("Warehouse", industry.warehouse, "Warehouse", "Storage: a hall under solar roofs with three docks, cargo pods in the yard."),
     ("Hangar", industry.hangar, "Hangar", "A shell to drive into with a lit apron and a control tower; a KK hangar that stores vessels."),
