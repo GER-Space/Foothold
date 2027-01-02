@@ -28,6 +28,17 @@ namespace Foothold
             new HexCoord(-1, 0), new HexCoord(-1, 1), new HexCoord(0, 1)
         };
 
+        /// <summary>This offset turned clockwise by steps × 60°, like a static's heading: direction i becomes direction i + steps</summary>
+        public HexCoord Turned(int steps)
+        {
+            HexCoord cell = this;
+            for (int i = ((steps % 6) + 6) % 6; i > 0; i--)
+            {
+                cell = new HexCoord(cell.q + cell.r, -cell.q);
+            }
+            return cell;
+        }
+
         /// <summary>The neighbor direction with this index (0..5)</summary>
         public static HexCoord Direction(int index) => directions[((index % 6) + 6) % 6];
 

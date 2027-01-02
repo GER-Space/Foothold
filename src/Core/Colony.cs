@@ -51,11 +51,16 @@ namespace Foothold
         public int Workers(Building building) => colonists.Count(c => c.work == building.uuid);
 
         /// <summary>
-        /// How much a working building produces, 0..1: buildings without jobs always run fully; the others by their
-        /// share of workers, and not at all during a strike (except the ones that make food, or the strike would
-        /// never end)
+        /// How much a working building produces, 0..1: its staff (Staffing), and slower without the tunnel or the road it
+        /// needs (Building.AccessSpeed)
         /// </summary>
-        public double Efficiency(Building building)
+        public double Efficiency(Building building) => Staffing(building) * building.AccessSpeed;
+
+        /// <summary>
+        /// A working building's share of the staff it needs, 0..1: 1 without jobs; 0 during a strike (except for the ones
+        /// that make food, or the strike would never end)
+        /// </summary>
+        public double Staffing(Building building)
         {
             BuildingDefinition definition = building.Definition;
             if (!building.Works)
@@ -226,6 +231,7 @@ namespace Foothold
         private void Recalculate()
         {
             Connectivity.Update(this);
+            Access.Update(this);
             Dictionary<string, double> capacities = new Dictionary<string, double>();
             foreach (Building building in WorkingBuildings)
             {

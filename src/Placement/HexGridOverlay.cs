@@ -13,7 +13,8 @@ namespace Foothold
     /// follow the floating origin), around the colony's buildings, whose whole and half cells are outlined in grey.
     /// For a building of one cell (roads, tunnels, lights) every cell is coloured by whether it can go there: green
     /// yes, yellow yes, but it isn't next to the colony yet, red no (taken, also when only half of the cell is, or too
-    /// far away). The building's own cells and those under the mouse are coloured the same way for every size.
+    /// far away). Blue arrows show the airlocks of buildings that don't have one on every side, while a tunnel or a building
+    /// that needs one is placed: a tunnel has to start there. The building's own cells and those under the mouse are coloured the same way for every size.
     /// A click on a cell puts the building there; a click on the cell it is in places it ("Place here" in KK's editor).
     /// </summary>
     public class HexGridOverlay : MonoBehaviour
@@ -28,6 +29,7 @@ namespace Foothold
         private const int sceneryLayer = 15;                // terrain and statics
         private static readonly Color gridColor = new Color(1f, 1f, 1f, 0.25f);
         private static readonly Color usedColor = new Color(0.7f, 0.7f, 0.7f, 0.7f);
+        private static readonly Color airlockColor = new Color(0.3f, 0.75f, 1f, 0.95f);
 
         private GroupCenter center;
         private Colony colony;
@@ -64,7 +66,7 @@ namespace Foothold
         private int colonyState;
         private float nextCheck;
         private HexCoord? standing, pointed;
-        private float heading;
+        private float heading, markedHeading;
         private bool pressed;
         private Vector3 pressedAt;
         private readonly RaycastHit[] hits = new RaycastHit[32];
@@ -142,6 +144,13 @@ namespace Foothold
                     covered[part.cell] = covered.TryGetValue(part.cell, out float other) ? Mathf.Max(top, other) : top;
                 }
             }
+            if (definition?.IsTunnel == true || definition?.needsTunnel == true || definition?.isCore == true)
+            {
+                foreach (Building building in Others().Where(b => b.Definition != null))
+                {
+                    used.AddRange(AirlockMarks(building.Definition, building.cell, building.heading, building.Cells.Select(c => CoveredAt(c)).DefaultIfEmpty(float.MinValue).Max()));
+                }
+            }
             check = new PlacementCheck(definition, taken);
             foreach (CellPart part in taken.SelectMany(t => t.parts))
             {
@@ -161,6 +170,25 @@ namespace Foothold
                         foreign.Add(new Foreign { title = building.Definition.title + " of " + other.groupName, middle = new Vector2(local.x, local.z), radius = Radius(building.Definition) });
                     }
                 }
+            }
+        }
+
+        /// <summary>An arrow out of each of a building's airlocks (none for one that has them on every side)</summary>
+        private IEnumerable<LineRenderer> AirlockMarks(BuildingDefinition d, HexCoord at, float turned, float top)
+        {
+            foreach (AirlockPlace airlock in d.airlocks)
+            {
+                float edge = FootholdSettings.cellEdge;
+                HexCoord cell = airlock.At(at, turned, out int facing);
+                float angle = HexCoord.DirectionAngle(facing) * Mathf.Deg2Rad;
+                Vector3 ahead = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)), aside = new Vector3(-ahead.z, 0f, ahead.x);
+                Vector3 port = cell.ToLocal(edge) + ahead * (edge * Mathf.Sqrt(3f) / 2f);
+                yield return NewLine("airlock " + cell, OnGround(new[]
+                {
+                    port - ahead * (0.35f * edge) + aside * (0.22f * edge), port + ahead * (0.25f * edge) + aside * (0.22f * edge), port + ahead * (0.25f * edge) + aside * (0.45f * edge),
+                    port + ahead * (0.75f * edge),
+                    port + ahead * (0.25f * edge) - aside * (0.45f * edge), port + ahead * (0.25f * edge) - aside * (0.22f * edge), port - ahead * (0.35f * edge) - aside * (0.22f * edge)
+                }, top), airlockColor, width * 1.6f);
             }
         }
 
@@ -296,8 +324,9 @@ namespace Foothold
             HexCoord now = HexCoord.FromLocal(instance.gameObject.transform.localPosition, FootholdSettings.cellEdge);
             heading = Building.HeadingOf(instance);
             HexCoord? mouse = CellUnderMouse(out Ray ray);
-            if (changed || standing != now || pointed != mouse)
+            if (changed || standing != now || pointed != mouse || Mathf.Abs(Mathf.DeltaAngle(heading, markedHeading)) > 1f)
             {
+                markedHeading = heading;
                 standing = now;
                 pointed = mouse;
                 Mark(instance);
@@ -466,6 +495,10 @@ namespace Foothold
                     float top = Mathf.Max(own, CoveredAt(part.cell) + 0.05f);
                     marks.Add(NewLine("mark " + part, OnGround(part.Corners(FootholdSettings.cellEdge, 0.92f), top), ColorOf(use, 0.95f), width * (here ? 1.6f : 2f)));
                     areas.Add(new KeyValuePair<Vector3[], Color>(OnGround(Area(part, 0.92f), top), ColorOf(use, here ? 0.2f : 0.4f)));
+                }
+                if (definition != null)
+                {
+                    marks.AddRange(AirlockMarks(definition, at, heading, own));
                 }
             }
             Fill(markArea, areas);

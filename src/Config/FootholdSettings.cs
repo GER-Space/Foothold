@@ -83,6 +83,12 @@ namespace Foothold
         /// </summary>
         public static double industrySpeed = 1d;
 
+        /// <summary>
+        /// How fast a building works without the tunnel it needs for its workers, or the road for its goods (without both:
+        /// this times this). 1: they don't matter
+        /// </summary>
+        public static double missingAccessSpeed = 0.5d;
+
         /// <summary>Resources a vessel launched from a colony doesn't take from the stock (made on board)</summary>
         public static string freeLaunchResources = "ElectricCharge, IntakeAir";
 
@@ -115,6 +121,8 @@ namespace Foothold
                 node.TryGetValue("updateInterval", ref updateInterval);
                 node.TryGetValue("rationFactor", ref rationFactor);
                 node.TryGetValue("strikeAfterDays", ref strikeAfterDays);
+                node.TryGetValue("missingAccessSpeed", ref missingAccessSpeed);
+                missingAccessSpeed = System.Math.Max(0d, System.Math.Min(1d, missingAccessSpeed));
                 node.TryGetValue("colonistTrait", ref colonistTrait);
                 node.TryGetValue("moveInRange", ref moveInRange);
                 node.TryGetValue("minColonyDistance", ref minColonyDistance);

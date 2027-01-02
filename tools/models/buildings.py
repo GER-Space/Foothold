@@ -4,7 +4,7 @@ Foothold's buildings, one static per building in Buildings.cfg, on Foothold plat
     Foothold_Core_M, Foothold_Habitat_M, Foothold_Greenhouse_M         living.py: glass domes, joined by tunnels
     Foothold_Mine_M, Foothold_Refinery_M, Foothold_FuelRefinery_M, Foothold_Workshop_L,
     Foothold_Warehouse_M, Foothold_Hangar_M, Foothold_FuelDepot_M      industry.py: white hulls, joined by roads;
-                                                                       mine and refineries have one airlock for a tunnel
+                                                                       mine, refineries and workshop have one airlock for a tunnel
 
 The front of a building (gates, docks, yards) faces +y (+z in KK). The shapes come from scifi.py and domekit.py, the
 textures from materials.py. The ground is the same as the platforms' (asphalt top, concrete edge, terrain skirt, snap

@@ -172,6 +172,17 @@ namespace Foothold
         /// <summary>The title of the node that unlocks it</summary>
         public string TechTitle => string.IsNullOrEmpty(techRequired) ? "" : ResearchAndDevelopment.GetTechnologyTitle(techRequired) ?? techRequired;
 
+        /// <summary>
+        /// Works at full speed only with a tunnel for its people, a road for its goods (Access); for a building that
+        /// makes nothing the windows just say that it has none
+        /// </summary>
+        public bool needsTunnel = false, needsRoad = false;
+        /// <summary>Where its airlocks are; empty: on every side a tunnel can dock at</summary>
+        public List<AirlockPlace> airlocks = new List<AirlockPlace>();
+
+        /// <summary>It makes or does something that takes time, so a missing tunnel or road slows it down</summary>
+        public bool Produces => recipes.Count > 0 || mines.Count > 0 || buildsVessels;
+
         /// <summary>Roads lead into this building (false: tunnels)</summary>
         public bool roadLink = true;
 
@@ -212,6 +223,19 @@ namespace Foothold
             node.TryGetValue("isCore", ref definition.isCore);
             node.TryGetValue("isConnector", ref definition.isConnector);
             node.TryGetValue("roadLink", ref definition.roadLink);
+            node.TryGetValue("needsTunnel", ref definition.needsTunnel);
+            node.TryGetValue("needsRoad", ref definition.needsRoad);
+            foreach (string text in node.GetValues("airlock"))
+            {
+                if (AirlockPlace.TryParse(text, out AirlockPlace airlock))
+                {
+                    definition.airlocks.Add(airlock);
+                }
+                else
+                {
+                    Log.UserWarning("Building " + definition.name + ": airlock = " + text + " isn't q,r,direction");
+                }
+            }
             definition.techRequired = node.GetValue("techRequired");
             node.TryGetValue("colonistCapacity", ref definition.colonistCapacity);
             node.TryGetValue("jobs", ref definition.jobs);

@@ -18,7 +18,7 @@ import subprocess
 from playwright.sync_api import sync_playwright
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-SOURCES = ["KSPedia/PediaFacts.cs", "KSPedia/PediaPages.cs", "Config/BuildingDefinition.cs", "Config/FootholdSettings.cs", "LifeSupport/LifeSupport.cs", "Simulation/Days.cs", "Grid/Footprint.cs", "Grid/HexCoord.cs", "Log.cs"]
+SOURCES = ["KSPedia/PediaFacts.cs", "KSPedia/PediaPages.cs", "Config/BuildingDefinition.cs", "Config/FootholdSettings.cs", "LifeSupport/LifeSupport.cs", "Simulation/Days.cs", "Grid/Footprint.cs", "Grid/HexCoord.cs", "Grid/AirlockPlace.cs", "Log.cs"]
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--managed", required=True)

@@ -173,7 +173,8 @@ namespace Foothold
                 (selected.side == 1 ? " Green cells can be used, yellow ones aren't connected yet, red ones are taken." : "") +
                 (selected.AutoLayout ? " The road lays itself out from its neighbors." :
                  selected.IsTunnel ? " Once placed, it turns to the airlock or tunnel next to it. For a junction, pick the shape with the Variant row of KK's placement editor." :
-                 selected.layouts.Count > 0 ? " Pick its shape with the Variant row of KK's placement editor." : ""), 11f, Kit.Colors.Muted);
+                 selected.layouts.Count > 0 ? " Pick its shape with the Variant row of KK's placement editor." : "") +
+                (selected.airlocks.Count > 0 ? " The blue mark is its airlock, where its tunnel has to start." : ""), 11f, Kit.Colors.Muted);
         }
 
         /// <summary>KK's picture of the building's model (rendered once, kept by KK), or null</summary>
@@ -205,7 +206,14 @@ namespace Foothold
             List<string> lines = new List<string>();
             if (!string.IsNullOrEmpty(d.description)) lines.Add(d.description);
             if (d.isCore) lines.Add("Founds a colony: buildings work when a road or tunnel connects them to it.");
-            if (d.isConnector) lines.Add("Connects buildings to the core.");
+            if (d.isConnector) lines.Add("Connects buildings to the core. " + (d.IsTunnel ? "Tunnels bring the workers." : "Roads and platforms carry the goods."));
+            if (d.needsTunnel || d.needsRoad)
+            {
+                string needs = d.needsTunnel && d.needsRoad ? "a tunnel and a road" : d.needsTunnel ? "a tunnel" : "a road";
+                lines.Add(d.Produces && FootholdSettings.missingAccessSpeed < 0.999d
+                    ? "Full speed needs " + needs + " to the core, " + (FootholdSettings.missingAccessSpeed * 100d).ToString("0") + " % without" + (d.needsTunnel && d.needsRoad ? " one of them." : ".")
+                    : "Belongs at " + needs + ".");
+            }
             if (!d.requiresColony) lines.Add("Decoration: can stand anywhere, also at an outpost.");
             foreach (Recipe recipe in d.recipes)
             {

@@ -6,7 +6,7 @@ namespace Foothold
     /// Which buildings of a colony are connected to a core. Two buildings are connected when their footprints share
     /// an edge (see CellPart.Touch: normal edges meet normal edges, a half cell's straight edge only the other half
     /// of its cell); roads and tunnels are one-cell buildings, so they connect buildings the same way, and count
-    /// the same.
+    /// the same here (a building that lacks one of them works, but slower: Access).
     /// The network grows from the colony's core buildings through finished buildings only. A building under
     /// construction that touches the network counts as connected (it can be built), but doesn't pass the
     /// connection on until it's finished.

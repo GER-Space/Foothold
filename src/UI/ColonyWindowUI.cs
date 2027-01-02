@@ -310,7 +310,7 @@ namespace Foothold
                 Kit.Background(panel, Kit.Skin?.box?.normal?.background, Kit.Colors.Row);
                 RectTransform head = Kit.Row(panel, 10f, 10, 6);
                 Kit.Label(head, building.Definition.title, 13f, bold: true, flex: true);
-                Kit.Label(head, rb, () => ProductionNote(building), 12f, width: 200f);
+                Kit.Label(head, rb, () => ProductionNote(building), 12f, width: 300f);
                 // each recipe and mine: what it makes now, and a switch (not everything is needed all the time)
                 foreach (Mine mine in building.Definition.mines)
                 {
@@ -374,8 +374,9 @@ namespace Foothold
                 return "<color=" + Kit.RichHex(Kit.Colors.Warn) + ">strike</color>";
             }
             double efficiency = colony.Efficiency(building);
+            string why = string.Join(", ", new[] { colony.Staffing(building) < 0.999d ? "short of workers" : null, ColonyTexts.Lacking(building) }.Where(w => w != null));
             return efficiency >= 0.999d ? "<color=" + Kit.RichHex(Kit.Colors.Good) + ">100 %</color>" :
-                "<color=" + Kit.RichHex(Kit.Colors.Caution) + ">" + (efficiency * 100d).ToString("0") + " %: short of workers</color>";
+                "<color=" + Kit.RichHex(Kit.Colors.Caution) + ">" + (efficiency * 100d).ToString("0") + " %: " + why + "</color>";
         }
 
         private void BuildLaunches(RectTransform page, Bindings b)

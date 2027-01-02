@@ -198,6 +198,10 @@ namespace Foothold
                     !building.Works ? "not connected" :
                     definition.jobs > 0 ? colony.Workers(building) + "/" + definition.jobs + " workers, " + (colony.Efficiency(building) * 100d).ToString("0") + "%" :
                     definition.colonistCapacity > 0 ? colony.Residents(building) + "/" + definition.colonistCapacity + " residents" : "works";
+                if (building.Works && ColonyTexts.Lacking(building) is string lacking)
+                {
+                    state += ", " + lacking;
+                }
                 if (definition.buildsVessels && colony.disassemblies.Count > 0)
                 {
                     state += ", taking " + colony.disassemblies[0].vesselName + " apart (nothing else meanwhile)";

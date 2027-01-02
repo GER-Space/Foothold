@@ -18,6 +18,10 @@ namespace Foothold
             return C(Kit.Colors.Caution, "site") + " " + string.Join(", ", parts) + (site.connected ? "" : ", " + C(Kit.Colors.Warn, "not connected"));
         }
 
+        /// <summary>What a building needs for full speed and doesn't have: "no tunnel", "no road", both, or null</summary>
+        public static string Lacking(Building building) =>
+            building.LacksTunnel ? building.LacksRoad ? "no tunnel, no road" : "no tunnel" : building.LacksRoad ? "no road" : null;
+
         public static string BuildingState(Colony colony, Building building)
         {
             BuildingDefinition definition = building.Definition;
@@ -26,6 +30,10 @@ namespace Foothold
                 !building.Works ? C(Kit.Colors.Warn, "not connected") :
                 definition.jobs > 0 ? colony.Workers(building) + "/" + definition.jobs + " workers · " + (colony.Efficiency(building) * 100d).ToString("0") + " %" :
                 definition.colonistCapacity > 0 ? colony.Residents(building) + "/" + definition.colonistCapacity + " residents" : "works";
+            if (building.Works && Lacking(building) is string lacking)
+            {
+                state += " · " + C(definition.Produces ? Kit.Colors.Caution : Kit.Colors.Muted, lacking);
+            }
             if (definition.buildsVessels && colony.disassemblies.Count > 0)
             {
                 state += " · taking " + colony.disassemblies[0].vesselName + " apart";
@@ -100,6 +108,10 @@ namespace Foothold
                 else if (building.Works && building.Definition.jobs > 0 && colony.Workers(building) == 0)
                 {
                     alerts.Add(building.Definition.title + " has no workers");
+                }
+                else if (building.Works && building.Definition.Produces && building.AccessSpeed < 0.999d)
+                {
+                    alerts.Add(building.Definition.title + " works at " + (building.AccessSpeed * 100d).ToString("0") + " %: " + Lacking(building) + " to the core");
                 }
             }
             if (colony.buildings.Any(b => b.state == global::Foothold.BuildingState.UnderConstruction) && Construction.EngineersAt(colony, out int _).Count == 0)

@@ -55,6 +55,15 @@ namespace Foothold
 
         /// <summary>Connected to a core (recalculated, not saved)</summary>
         public bool connected = false;
+        /// <summary>A tunnel leads to it from a core, and a road (Access; recalculated, not saved)</summary>
+        public bool hasTunnel = false, hasRoad = false;
+
+        /// <summary>It needs a tunnel for its people, or a road for its goods, and has none</summary>
+        public bool LacksTunnel => !hasTunnel && Definition?.needsTunnel == true;
+        public bool LacksRoad => !hasRoad && Definition?.needsRoad == true;
+
+        /// <summary>How fast it works for lack of a tunnel or a road: 1 with all it needs, else times missingAccessSpeed for each</summary>
+        public double AccessSpeed => (LacksTunnel ? FootholdSettings.missingAccessSpeed : 1d) * (LacksRoad ? FootholdSettings.missingAccessSpeed : 1d);
 
         /// <summary>Construction site: materials delivered so far</summary>
         public Dictionary<string, double> delivered = new Dictionary<string, double>();

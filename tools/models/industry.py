@@ -127,16 +127,17 @@ PORT = Vector((37.5, 7.5 / math.sqrt(3), 0))
 PORT_OUT = Vector((math.cos(math.radians(30)), 0.5, 0))
 
 
-def crew_module(s, accent, length=11.0, gap=6.4):
-    """the crew module: a pressurized hull in line with the tunnel port at the base's right corner. The passage from its
+def crew_module(s, accent, length=11.0, gap=6.4, port=PORT, out=PORT_OUT):
+    """the crew module: a pressurized hull in line with a tunnel port (default: the one at a 16-cell base's right corner). The passage from its
     door to the port is an airlock like the domes' ("airlock_00"): Foothold shows it only where a tunnel stands there.
     Returns its Hall."""
-    c = PORT - PORT_OUT * (gap + length / 2)
-    hall = Hall(s, "crew", Frame(c.x, c.y, -60), hall_outline(9.4, 5.6, waist=0.45, cant=0.04, shoulder=0.22), length)
-    hall.ribs(4, width=0.6, thick=0.3)
+    c = port - out * (gap + length / 2)
+    hall = Hall(s, "crew", Frame(c.x, c.y, math.degrees(math.atan2(out.y, out.x)) - 90), hall_outline(9.4, 5.6, waist=0.45, cant=0.04, shoulder=0.22), length)
+    n = 4 if length > 9 else 3
+    hall.ribs(n, width=0.6, thick=0.3)
     hall.rib(hall.y1 - 0.6, width=0.9, thick=0.45, color=accent, mat="Hull")
-    step = length / 4
-    for k in range(3):
+    step = length / n
+    for k in range(n - 1):
         y = hall.y0 + step * (k + 1)
         for f in (2, 4):
             hall.glazing(f, y - 0.75, y + 0.75, 0.22, 0.68)
@@ -148,7 +149,7 @@ def crew_module(s, accent, length=11.0, gap=6.4):
     door = domekit.tube_profile(0.96)
     hall.end_plate(1, list(reversed(door)), 0.3, 0.46, MECH_DARK, "Mech")
     hall.end_plate(1, [(-1.5, 1.9), (1.5, 1.9), (1.3, 2.6), (-1.3, 2.6)], 0.4, 0.58, WARM, None, "KSP/Unlit")
-    port, out = np.array(PORT.xy, float), np.array(PORT_OUT.xy, float)
+    port, out = np.array(port.xy, float), np.array(out.xy, float)
     domekit._airlock(s, 0, port, out, port - out * (gap + 0.4), accent, None)
     return hall
 
@@ -757,7 +758,7 @@ def workshop(start):
     deck = [(-6.0, -10.0), (4.2, -10.0), (6.0, -8.2), (6.0, 8.2), (4.2, 10.0), (-6.0, 10.0)]
 
     def level(bm, k, z0, z1, grow=0.0):
-        loft(bm, [[(ox + x * k + (grow if x > 0 else 0), oy + y * k + (grow if y > 0 else -grow), T + z) for x, y in deck] for z in (z0, z1)])
+        loft(bm, [[(ox + x * k + (grow if x > 0 else -grow), oy + y * k + (grow if y > 0 else -grow), T + z) for x, y in deck] for z in (z0, z1)])
     s.add_part("office_base", MECH_DARK, lambda bm: level(bm, 0.86, 0, 1.0), mat="Mech")
     s.add_part("office1_glass", (1, 1, 1), lambda bm: level(bm, 0.86, 1.0, 3.6), mat="Glazing")
     s.add_part("office1", HULL, lambda bm: level(bm, 1.0, 3.6, 4.8), mat="Hull")
@@ -766,6 +767,10 @@ def workshop(start):
     s.add_part("office_band", BLUE, lambda bm: level(bm, 1.0, 4.0, 4.4, 0.14), mat="Hull", collider=False)
     s.add_part("office_light", LED, lambda bm: level(bm, 0.98, 3.42, 3.58), shader="KSP/Unlit", collider=False)
     s.add_part("office_solar", (1, 1, 1), lambda bm: cbox(bm, WORLD, (ox - 0.5, oy, 9.0), (8.0, 15.0, 0.3), 0.05), mat="Solar", collider=False)
+
+    # the crew lock beside the office, in line with the tunnel port in the middle of the side, and the passage to the office
+    lock = crew_module(s, BLUE, length=7.6, gap=6.4, port=Vector((37.5, -12.5 * math.sqrt(3), 0)), out=Vector((PORT_OUT.x, -PORT_OUT.y, 0)))
+    s.add_part("lock_passage", MECH_DARK, lambda bm: cbox(bm, lock.f, (0, lock.y0 - 1.6, 1.75), (4.2, 4.4, 3.3), 0.4), mat="Mech")
 
     # the yard: a gantry crane over a rocket stage in its cradles, two robots at work on it
     y0, y1, gx = hy + 19 + 4.5, hy + 19 + 27.5, 12.0

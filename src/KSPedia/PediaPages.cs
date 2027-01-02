@@ -37,6 +37,10 @@ namespace Foothold.KSPedia
                     c => Costs(c, costs.Skip(part * CostRows).Take(CostRows), part == parts - 1)));
             }
             pages.Add(Page("Foothold_Production", "Production", Production));
+            if (Sorted.Any(d => d.needsTunnel || d.needsRoad))
+            {
+                pages.Add(Page("Foothold_Access", "Roads and Tunnels", RoadsAndTunnels));
+            }
             pages.Add(Page("Foothold_Resources", "Resources", Resources));
             pages.Add(Page("Foothold_Colonists", "Colonists and Food", Colonists));
             pages.Add(Page("Foothold_Launches", "Launching and Recycling", Launches));
@@ -109,7 +113,7 @@ namespace Foothold.KSPedia
                 new[] { "Land on flat ground", "Everything within " + range + " of the colony's center can help: engineers, machines, and vessels carrying supplies." },
                 new[] { "Place the core", "Press \"Found a colony…\" and give it a name. Click a cell of the hex grid to put it there, Q and E turn it, a second click places it." },
                 new[] { "Deliver and build", "\"Deliver\" in the Buildings tab unloads the " + kits + " from vessels. Engineers with both tools then build it on EVA, also in time warp." },
-                new[] { "Add homes and food", "Buildings work when they touch the core, or are joined to it by roads, tunnels or other buildings." },
+                new[] { "Add homes and food", "Buildings work when they touch the core, or are joined to it by roads, tunnels or other buildings. Some need both for full speed." },
                 new[] { "Move the colonists in", "In the People tab, while their vessel stands within " + range + "." }
             };
             float y = Top;
@@ -246,8 +250,54 @@ namespace Foothold.KSPedia
                 "Amounts are for a full staff: half the workers make half as much, none make nothing.",
                 "A mine needs a scanned planet and depends on the ore at its spot. The ground never runs out.",
                 "A building pauses when an input runs out or the storage is full.",
+                FootholdSettings.missingAccessSpeed < 0.999d && Sorted.Any(d => d.Produces && (d.needsTunnel || d.needsRoad))
+                    ? "Without the tunnel or the road it needs, a building is slower: see Roads and Tunnels." : null,
                 "Switch single products off in the Production tab, for example when there is enough of one in stock.",
                 FootholdSettings.shipPartsResource != null && workshop != null ? "While the " + workshop.title + " takes vessels apart, it makes nothing else." : null), 16f, Palette.Text);
+        }
+
+        private static void RoadsAndTunnels(PediaCanvas c)
+        {
+            float half = (Full - 24f) / 2f, right = Margin + half + 24f;
+            BuildingDefinition tunnel = Sorted.FirstOrDefault(d => d.IsTunnel), road = Sorted.FirstOrDefault(d => d.AutoLayout);
+            string slow = N(FootholdSettings.missingAccessSpeed * 100d) + " %", slower = N(FootholdSettings.missingAccessSpeed * FootholdSettings.missingAccessSpeed * 100d) + " %";
+            bool matters = FootholdSettings.missingAccessSpeed < 0.999d;
+            c.Text(Margin, Top, half, 26f, "Tunnels carry people", 18f, Palette.Accent, Left, true);
+            c.Text(right, Top, half, 26f, "Roads carry goods", 18f, Palette.Accent, Left, true);
+            if (tunnel != null)
+            {
+                c.Model(Margin, Top + 34f, 130f, 130f, tunnel.model);
+            }
+            if (road != null)
+            {
+                c.Model(right, Top + 34f, 130f, 130f, road.model);
+            }
+            c.Text(Margin + 146f, Top + 32f, half - 146f, 140f, Bullets(
+                "They lead from the core to the airlocks of other buildings, and on through these.",
+                "Domes have an airlock on every side a tunnel can dock at. Two domes side by side need no tunnel.",
+                "Industrial buildings have one airlock."), 15f, Palette.Text);
+            c.Text(right + 146f, Top + 32f, half - 146f, 140f, Bullets(
+                "They lead from the core to any side of a building, and on from there.",
+                "Buildings side by side still need a road.",
+                "Platforms count as roads."), 15f, Palette.Text);
+
+            float y = Top + 196f;
+            List<string[]> rows = Sorted.Where(d => d.Produces && (d.needsTunnel || d.needsRoad)).Select(d => new[]
+            {
+                d.title, d.needsTunnel ? "yes" : "–", d.needsRoad ? "yes" : "–",
+                !matters ? "no difference" : d.needsTunnel && d.needsRoad ? "one missing: " + slow + ", both: " + slower : slow
+            }).ToList();
+            y = c.Table(Margin, y, new[]
+            {
+                new PediaCanvas.Column("Full speed needs", 260f), new PediaCanvas.Column("Tunnel", 120f), new PediaCanvas.Column("Road", 120f), new PediaCanvas.Column("Speed without", 460f)
+            }, rows, 16f, 23f);
+            List<string> others = Sorted.Where(d => !d.Produces && (d.needsTunnel || d.needsRoad)).Select(d => d.title).ToList();
+            c.Text(Margin, y + 12f, Full, PediaCanvas.Height - y - 20f, Bullets(
+                "To work at all, a building only has to be joined to the core somehow: by a road, a tunnel or a building next to it.",
+                others.Count > 0 ? Join(others, ", ") + ": no difference, the windows only mention what's missing." : null,
+                "While you place a tunnel or a building, blue arrows on the grid show the airlocks of the industrial buildings. Q and E turn a building and its airlock.",
+                "Roads and tunnels can't cross: lead them around each other, or through a building.",
+                "The Buildings tab and the overview show what has no tunnel or no road."), 16f, Palette.Text);
         }
 
         private static void Resources(PediaCanvas c)
