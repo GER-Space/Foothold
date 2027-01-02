@@ -58,7 +58,7 @@ BUILDINGS = [
     ("Workshop", industry.workshop, "Construction Workshop", "Vessel parts and material kits: an assembly hall, a glazed design office, and a gantry crane and robots at work on a rocket stage in the yard."),
     ("Warehouse", industry.warehouse, "Warehouse", "Storage: a hall under solar roofs with three docks, cargo pods in the yard."),
     ("Hangar", industry.hangar, "Hangar", "A shell to drive into with a lit apron and a control tower; a KK hangar that stores vessels."),
-    ("FuelDepot", industry.fueldepot, "Fuel Depot", "Fuel and oxidizer in four cryo tanks around a service tower, monopropellant in two capsules, a pump house and a filling station."),
+    ("FuelDepot", industry.fueldepot, "Fuel Depot", "Fuel and oxidizer in canisters: a tower with a lift stores them on three floors, a crane takes them off the rovers, a docking arm empties them into two cryo tanks and two capsules for monopropellant."),
 ]
 
 for key, make, title, description in BUILDINGS:
