@@ -15,6 +15,9 @@
     <TargetFrameworkProfile />
     <!-- change this if KSP lives somewhere else -->
     <KSPRoot Condition=" '$(KSPRoot)' == '' ">C:\Git\Kerbal Space Program</KSPRoot>
+    <!-- the KSP that Kerbal Konstructs' DLL is taken from: build.sh builds against KSP 1.12.5, but with the KK of the
+         test installation, which can be a KSP Retooled -->
+    <KKRoot Condition=" '$(KKRoot)' == '' ">$(KSPRoot)</KKRoot>
     <KSPManaged>$(KSPRoot)\KSP_x64_Data\Managed</KSPManaged>
     <!-- KerbalKonstructs.dll is built for x64; KSP runs x64 only, so the architecture mismatch is harmless -->
     <ResolveAssemblyWarnOrErrorOnTargetArchitectureMismatch>None</ResolveAssemblyWarnOrErrorOnTargetArchitectureMismatch>
@@ -54,7 +57,7 @@
     </Reference>
     <!-- Kerbal Konstructs (Dev branch or newer): the statics, groups, launch sites and terrain Foothold builds on -->
     <Reference Include="KerbalKonstructs">
-      <HintPath>$(KSPRoot)\GameData\KerbalKonstructs\KerbalKonstructs.dll</HintPath>
+      <HintPath>$(KKRoot)\GameData\KerbalKonstructs\KerbalKonstructs.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="System" />

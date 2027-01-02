@@ -64,7 +64,9 @@ All statics are in one folder, `GameData/Foothold/Statics`, together with the ma
 ./build.sh --help
 ```
 
-The KSP folder comes from `--ksp-root`, the `KSPRoot` environment variable, or `C:\Git\Kerbal Space Program`. Kerbal Konstructs must be installed there (the build references its DLL).
+The KSP folder that the mod is copied to comes from `--ksp-root`, the `KK_KSP_ROOT` environment variable (the same as for Kerbal Konstructs' `build.sh`), or `C:\Git\Kerbal Space Program`. Kerbal Konstructs must be installed there (the build references its DLL).
+
+The DLL is always built against KSP 1.12.5, so it also runs in KSP Retooled; the other way round it wouldn't. If the KSP folder is a Retooled, the build takes KSP's DLLs and Harmony from the Steam installation, or from `--ref-root` / `KK_REF_ROOT`.
 
 ## License
 

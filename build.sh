@@ -11,20 +11,29 @@
 #   ./build.sh                                 Release build, then copy
 #   ./build.sh -c Debug                        Debug build, then copy
 #   ./build.sh --no-build                      only copy
-#   ./build.sh --ksp-root "/d/KSP"             another KSP installation
+#   ./build.sh --ksp-root "/d/KSP"             copy to another KSP installation
+#   ./build.sh --ref-root "/d/KSP 1.12.5"      build against another KSP 1.12.5
 #   ./build.sh --zip                           Release build, copy, then pack Foothold-<version>.zip
 #   ./build.sh -b feature/x                    fetch origin/feature/x, switch to it, build, copy
 #   ./build.sh -b master --remote upstream     the same with another remote
 #   ./build.sh --cleanup-prs                   delete local and GitHub branches of merged pull requests (asks first)
 #   ./build.sh --cleanup-prs --dry-run         only list them
 #
-# KSP folder: --ksp-root, else the KSPRoot environment variable, else the folder below.
+# KSP folder: --ksp-root, else the KK_KSP_ROOT environment variable (the same as for Kerbal Konstructs' build.sh), else
+# the test copy below. The general KSPRoot variable is not used: it may point at another installation.
+#
+# The DLL is always built against KSP 1.12.5, so it runs in 1.12.5 and in KSP Retooled, which adapts mods built for
+# 1.12.5 when it loads them. A DLL built against Retooled would not load in 1.12.5. The 1.12.5 to build against:
+# --ref-root, else the KK_REF_ROOT environment variable, else the KSP folder above, or the Steam install if the folder
+# above is a Retooled. Only Kerbal Konstructs is always taken from the KSP folder above: build and copy it there first.
 
 set -euo pipefail
 
 project="Foothold"
 
-ksp_root="${KSPRoot:-/c/Git/Kerbal Space Program}"
+ksp_root="${KK_KSP_ROOT:-/c/Git/Kerbal Space Program}"
+ref_root="${KK_REF_ROOT:-}"
+steam_root="/c/Steam/SteamApps/common/Kerbal Space Program"
 configuration="Release"
 no_build=0
 branch=""
@@ -37,7 +46,7 @@ base_branch="master"
 protected_branches=("Dev" "master" "main" "HEAD")
 
 usage() {
-    sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 fail() {
@@ -49,11 +58,13 @@ info() {
     echo -e "\e[36m$*\e[0m"
 }
 
+arguments=("$@")
 while [[ $# -gt 0 ]]; do
     case "$1" in
         -c|--configuration) configuration="${2:?missing configuration}"; shift 2 ;;
         --no-build)         no_build=1; shift ;;
         --ksp-root)         ksp_root="${2:?missing KSP folder}"; shift 2 ;;
+        --ref-root)         ref_root="${2:?missing KSP 1.12.5 folder}"; shift 2 ;;
         -b|--branch)        branch="${2:?missing branch}"; shift 2 ;;
         --remote)           remote="${2:?missing remote}"; shift 2 ;;
         --cleanup-prs)      cleanup_prs=1; shift ;;
@@ -67,7 +78,17 @@ done
 [[ "$configuration" == "Release" || "$configuration" == "Debug" ]] || fail "configuration must be Release or Debug"
 [[ $make_zip -eq 0 || "$configuration" == "Release" ]] || fail "--zip needs a Release build"
 
-repo="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+repo="${FOOTHOLD_BUILD_REPO:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
+
+# With --branch git may replace this file while it runs: go on in a copy of it
+if [[ -n "$branch" && -z "${FOOTHOLD_BUILD_REPO:-}" ]]; then
+    script_copy="$(mktemp)"
+    cp "${BASH_SOURCE[0]}" "$script_copy"
+    FOOTHOLD_BUILD_REPO="$repo" exec bash "$script_copy" "${arguments[@]}"
+fi
+if [[ -n "${FOOTHOLD_BUILD_REPO:-}" ]]; then
+    trap 'rm -f "$0"' EXIT
+fi
 
 
 is_protected() {
@@ -185,7 +206,31 @@ if [[ $cleanup_prs -eq 1 ]]; then
 fi
 
 ksp_root="$(cygpath -u "$ksp_root")"
-[[ -f "$ksp_root/KSP_x64_Data/Managed/Assembly-CSharp.dll" ]] || fail "KSP not found in '$ksp_root'. Use --ksp-root or set KSPRoot."
+[[ -f "$ksp_root/KSP_x64_Data/Managed/Assembly-CSharp.dll" ]] || fail "KSP not found in '$ksp_root'. Use --ksp-root or set KK_KSP_ROOT."
+info "KSP folder: $ksp_root"
+
+
+is_retooled() {
+    grep -qi "retooled" "$1/buildID64.txt" 2>/dev/null
+}
+
+if [[ $no_build -eq 0 ]]; then
+    if [[ -n "$ref_root" ]]; then
+        ref_root="$(cygpath -u "$ref_root")"
+    elif is_retooled "$ksp_root"; then
+        ref_root="$steam_root"
+    else
+        ref_root="$ksp_root"
+    fi
+    [[ -f "$ref_root/KSP_x64_Data/Managed/Assembly-CSharp.dll" ]] \
+        || fail "No KSP 1.12.5 to build against in '$ref_root'. Use --ref-root or set KK_REF_ROOT."
+    ! is_retooled "$ref_root" \
+        || fail "'$ref_root' is KSP Retooled, the DLL would not load in 1.12.5. Use --ref-root or set KK_REF_ROOT to a KSP 1.12.5."
+    [[ -f "$ref_root/GameData/000_Harmony/0Harmony.dll" ]] \
+        || fail "Harmony not found in '$ref_root/GameData/000_Harmony'. It is needed to build."
+    [[ -f "$ksp_root/GameData/KerbalKonstructs/KerbalKonstructs.dll" ]] \
+        || fail "Kerbal Konstructs not found in '$ksp_root/GameData'. Build and copy it there first."
+fi
 
 
 find_msbuild() {
@@ -250,10 +295,10 @@ if [[ $no_build -eq 0 ]]; then
     msbuild="$(find_msbuild)"
     [[ -n "$msbuild" ]] || fail "MSBuild not found. Install Visual Studio or the Visual Studio Build Tools (.NET desktop build tools)."
     info "MSBuild: $msbuild"
-    info "Building $configuration against $ksp_root ..."
+    info "Building $configuration against $ref_root ..."
     # "-" switches and no path conversion: Git Bash would otherwise turn "/p:..." into a path.
     MSYS_NO_PATHCONV=1 "$msbuild" "$(cygpath -w "$repo/src/$project.csproj")" -nologo -verbosity:minimal \
-        "-p:Configuration=$configuration" "-p:KSPRoot=$(cygpath -w "$ksp_root")" \
+        "-p:Configuration=$configuration" "-p:KSPRoot=$(cygpath -w "$ref_root")" "-p:KKRoot=$(cygpath -w "$ksp_root")" \
         || fail "Build failed. Nothing was copied."
     rm -rf "$repo/src/obj"
 fi
